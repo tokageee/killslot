@@ -6,16 +6,21 @@
 window.Killslot = window.Killslot || {};
 
 Killslot.reels = (function () {
-  const SYMBOLS = ['7', 'BAR'];
+  // 帯に並ぶ順番（この 1 周を繰り返す）
+  const SYMBOLS = ['7', 'BOOK', 'BAR', 'ATTEND', 'RETEST'];
+  // リール面に描く文字（ここに無い絵柄は文字列をそのまま出す）
+  const GLYPHS = { BOOK: '本', ATTEND: '出', RETEST: '再' };
   const IDLE = ['7', '7', '?'];
 
   const CELL = 46;           // 1 コマの高さ（リール窓に対する %）。style.css の .strip .symbol と合わせる
   const STAGGER_MS = 90;     // 回り始めの時間差
-  const SPIN_MS = 150;       // 2 コマ流れる時間
+  const CELL_MS = 75;        // 回転中に 1 コマ流れる時間
   const STOP_MS = 500;       // 止める指示から落ち着くまで
   const STOP_CELLS = 6;      // 止まる前に流れるコマ数
   const FIRST_CELL = -1;     // 中央より上に用意するコマ
-  const LAST_CELL = STOP_CELLS + 1;
+  // 中央より下に用意するコマ。回転用は 1 周ぶん、停止用は滑り込みぶん
+  const SPIN_LAST = SYMBOLS.length + 1;
+  const STOP_LAST = STOP_CELLS + 1;
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -24,18 +29,21 @@ Killslot.reels = (function () {
   }
 
   // 中央が center になるように帯を作り直す。古いアニメーションもここで片付ける
-  function render(index, center) {
+  function render(index, center, lastCell) {
     const reel = reelEl(index);
     reel.querySelectorAll('.strip').forEach((s) => s.getAnimations().forEach((a) => a.cancel()));
 
     const strip = document.createElement('div');
     strip.className = 'strip';
     const base = Math.max(SYMBOLS.indexOf(center), 0);
-    for (let pos = FIRST_CELL; pos <= LAST_CELL; pos++) {
+    for (let pos = FIRST_CELL; pos <= lastCell; pos++) {
       const cell = document.createElement('span');
       cell.className = 'symbol';
       cell.dataset.pos = pos;
-      cell.textContent = pos === 0 ? center : SYMBOLS[Math.abs(base + pos) % SYMBOLS.length];
+      const n = SYMBOLS.length;
+      const symbol = pos === 0 ? center : SYMBOLS[(base + pos + n) % n];
+      cell.dataset.symbol = symbol;
+      cell.textContent = GLYPHS[symbol] || symbol;
       cell.style.top = `${(100 - CELL) / 2 + pos * CELL}%`;
       strip.appendChild(cell);
     }
@@ -50,13 +58,14 @@ Killslot.reels = (function () {
   }
 
   function start(index) {
-    const strip = render(index, SYMBOLS[index % SYMBOLS.length]);
+    const strip = render(index, SYMBOLS[index % SYMBOLS.length], SPIN_LAST);
     reelEl(index).classList.add('is-spinning');
-    // 絵柄は 2 コマで 1 周なので、2 コマ下へ流すのを繰り返すと途切れない
+    // ちょうど 1 周ぶん下へ流すのを繰り返すので、継ぎ目で絵柄が跳ねない
+    const duration = CELL_MS * SYMBOLS.length;
     strip.animate(
-      [{ transform: shift(2) }, { transform: shift(0) }],
+      [{ transform: shift(SYMBOLS.length) }, { transform: shift(0) }],
       {
-        duration: reducedMotion.matches ? SPIN_MS * 4 : SPIN_MS,
+        duration: reducedMotion.matches ? duration * 4 : duration,
         delay: index * STAGGER_MS,
         iterations: Infinity,
       }
@@ -64,7 +73,7 @@ Killslot.reels = (function () {
   }
 
   function stop(index, symbol) {
-    const strip = render(index, symbol);
+    const strip = render(index, symbol, STOP_LAST);
     reelEl(index).classList.add('is-stopped');
     if (reducedMotion.matches) return;
 
@@ -81,7 +90,7 @@ Killslot.reels = (function () {
   }
 
   function resetAll() {
-    IDLE.forEach((symbol, i) => render(i, symbol));
+    IDLE.forEach((symbol, i) => render(i, symbol, STOP_LAST));
   }
 
   resetAll();
