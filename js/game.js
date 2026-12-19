@@ -14,7 +14,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   const cal = config.calibration;
   const MODES = ['oneshot', 'play'];
   const SMALL_ROLES = ['BOOK3', 'ATTEND3', 'RETEST3'];
-  const CHANCE_ROLES = SMALL_ROLES.concat(['COMPOSITE', 'ALLSTAR']); // 抽選テーブルに載る役（残りは MISS）
+  const CHANCE_ROLES = SMALL_ROLES.concat(['COMPOSITE', 'ALLSTAR', 'BELL']); // 抽選テーブルに載る役（残りは MISS）
   const cr = pc.chanceRoles;
 
   let flow = 'idle'; // 進行：'idle' | 'spinning' | 'result'（結果表示の待ち中も 'spinning' 扱いでレバー無視）
@@ -88,8 +88,8 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   }
 
   // 払い出し：設定ごとの payoutScale を掛け、端数は繰り越す
-  function pay(amount) {
-    const scaled = amount * cal.payoutScale[si()] + payCarry;
+  function pay(amount, unscaled) { // unscaled: 係数を掛けない（ベルは表示どおりの枚数）
+    const scaled = amount * (unscaled ? 1 : cal.payoutScale[si()]) + payCarry;
     const whole = Math.floor(scaled + 1e-9);
     payCarry = scaled - whole;
     medals += whole;
@@ -119,6 +119,21 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     if (f) return { result: f, symbols: lottery.symbolsFor(f), demo: true };
     const weights = mode === 'play' ? playWeights() : config.weights[mode];
     return lottery.draw(weights, () => rnd('draw'));
+  }
+
+  // ベル当選時の押し順（左0・中1・右2の順列）を抽選する
+  function drawPushOrder() {
+    const order = [0, 1, 2];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.min(i, Math.floor(rnd('pushOrder') * (i + 1)));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    return order;
+  }
+
+  // 押し順の判定：停止順が正しければ 'ok'、違えば 'miss'（こぼし）
+  function judgePush(d) {
+    d.pushResult = d.pressed.length === 3 && d.pressed.every((v, i) => v === d.pushOrder[i]) ? 'ok' : 'miss';
   }
 
   // ---- 遊戯の状態遷移（結果確定時に呼ぶ） ----
@@ -381,7 +396,9 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   }
 
   function settlePlay(result) {
-    pay(pc.payouts[result] || 0);
+    // ベルは押し順が正しいときだけ払い出す（こぼしは0枚）
+    if (result === 'BELL') pay(draw && draw.pushResult === 'ok' ? pc.payouts.BELL : 0, true);
+    else pay(pc.payouts[result] || 0);
     if (result === 'RETEST3') retestBonus = true;
     switch (phase) {
       case 'normal': settleNormal(result); break;
@@ -411,6 +428,9 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       games++;
     }
     draw = makeDraw();
+    draw.pressed = [];
+    draw.pushOrder = draw.result === 'BELL' ? drawPushOrder() : null;
+    draw.pushResult = null;
   }
 
   // 演出用ヒント 0〜3（前兆の強さ）。表示専用で、乱数を消費しない・状態を変えない
@@ -547,6 +567,8 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         memoryPoint: phase === 'memory' ? memoryPoint : 0,
         memoryEpisode: phase === 'memory' || phase === 'flame' ? memoryStage : 0,
         flameLeft: phase === 'flame' ? flameLeft : 0,
+        pushOrder: draw && draw.pushOrder ? draw.pushOrder.slice() : null, // ベル当選時の正しい停止順 [左0,中1,右2 の順列]
+        pushResult: draw && draw.pushResult === 'miss' ? 'miss' : null, // こぼしのときだけ 'miss'（正解・ベル以外・判定前は null）
         hint: computeHint(),
         flameInfo: computeFlameInfo(),
         nextHint: phase === 'normal' ? nextHint : null,
@@ -668,6 +690,12 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     simulateSpin() {
       beginSpin();
       const result = draw.result;
+      if (draw.pushOrder) { // 画面なしの校正用：navi に従う率 bell.followRate で、正しい／違う押し順を再現する
+        const follow = chance(pc.bell.followRate, 'bellFollow');
+        draw.pressed = follow ? draw.pushOrder.slice() : draw.pushOrder.slice().reverse();
+        if (!follow && draw.pressed.every((v, i) => v === draw.pushOrder[i])) draw.pressed = [0, 1, 2].filter((v) => v !== draw.pushOrder[0]).concat(draw.pushOrder[0]);
+        judgePush(draw);
+      }
       if (mode === 'play') settlePlay(result);
       return result;
     },
@@ -686,6 +714,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       beginSpin();
       stopped = [false, false, false];
       flow = 'spinning';
+      showHud(); // startSpin の時点で今回の pushOrder（レバー時に抽選済み）が HUD に入っている
       view.startSpin();
       // 押されなかったリールは一定時間で自動停止
       config.autoStopMs.forEach((ms, i) => {
@@ -696,6 +725,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     pressStop(index) {
       if (flow !== 'spinning' || stopped[index]) return;
       stopped[index] = true;
+      draw.pressed.push(index);
       view.stopReel(index, draw.symbols[index]);
 
       // 最初に止まった 2 本がどちらも 7 ならリーチ
@@ -707,6 +737,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       if (stoppedCount() === 3) {
         clearTimers();
         const result = draw.result;
+        if (draw.pushOrder) judgePush(draw);
         const demo = !!draw.demo || debugging;
         const small = mode === 'play' && result !== '777' && result !== '77BAR';
         const delay = small ? config.resultDelayMs.small : config.resultDelayMs.default;

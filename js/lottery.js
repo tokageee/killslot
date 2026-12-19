@@ -12,6 +12,7 @@ Killslot.lottery = {
     RETEST3: ['RETEST', 'RETEST', 'RETEST'],
     COMPOSITE: ['BOOK', 'RETEST', 'ATTEND'], // 複合目（表示「全科目チャンス」）
     ALLSTAR: ['RETEST', '7', '7'], // オールスター目（表示「全単位取得」）
+    BELL: ['BELL', 'BELL', 'BELL'], // ベル（表示「鐘」。押し順ナビ）
     MISS: ['BOOK', 'ATTEND', 'RETEST'],
   },
 
