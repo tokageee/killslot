@@ -122,7 +122,7 @@ body::after {
 .marquee {
   position: relative;
   flex: none;
-  height: calc(var(--u) * 25);
+  height: calc(var(--u) * 23);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -211,7 +211,7 @@ body::after {
   align-items: center;
   justify-content: center;
   height: calc(var(--u) * 51);
-  margin-top: calc(var(--u) * 1.5);
+  margin-top: calc(var(--u) * 1.2);
   border-radius: calc(var(--u) * 2.5);
   border: calc(var(--u) * 0.6) solid var(--gold-dark);
   background:
@@ -324,6 +324,9 @@ body::after {
 .symbol[data-symbol="ATTEND"] { color: #13913f; -webkit-text-stroke-color: #04401a; text-shadow: 0 calc(var(--u) * 0.35) 0 #04401a, 0 0 calc(var(--u) * 1.2) rgba(40, 200, 100, 0.55); }
 .symbol[data-symbol="RETEST"] { color: #8b2fd0; -webkit-text-stroke-color: #37085c; text-shadow: 0 calc(var(--u) * 0.35) 0 #37085c, 0 0 calc(var(--u) * 1.2) rgba(180, 80, 255, 0.55); }
 
+/* 「落単」は2文字なので一回り小さく */
+.symbol[data-symbol="BAR"] { font-size: 42cqw; letter-spacing: 0; }
+
 /* 止まった瞬間の衝撃（帯が着地するタイミングに合わせる） */
 .reel.is-stopped { animation: reel-hit 0.22s ease-out 0.29s; }
 
@@ -332,7 +335,7 @@ body::after {
 .deck {
   position: relative;
   flex: none;
-  height: calc(var(--u) * 17);
+  height: calc(var(--u) * 15);
   margin-top: calc(var(--u) * 1.2);
   border-radius: calc(var(--u) * 1.5);
   border: calc(var(--u) * 0.5) solid #e8ecf0;
@@ -390,7 +393,7 @@ body::after {
   left: calc(50% - var(--u) * 0.7);
   bottom: 50%;
   width: calc(var(--u) * 1.4);
-  height: calc(var(--u) * 9);
+  height: calc(var(--u) * 8);
   background: linear-gradient(90deg, #5b626b, #fff 45%, #6b727b);
   transform-origin: 50% 100%;
   transition: transform 0.18s ease-out, height 0.18s ease-out;
@@ -570,7 +573,7 @@ body:is(.is-book, .is-attend, .is-retest) .stage { animation: stage-heat 1.1s ea
 .retest-badge {
   position: absolute;
   left: 50%;
-  top: calc(var(--u) * 25.8);
+  top: calc(var(--u) * 31.6);
   z-index: 4;
   margin: 0;
   padding: calc(var(--u) * 0.4) calc(var(--u) * 3);
@@ -587,6 +590,115 @@ body:is(.is-book, .is-attend, .is-retest) .stage { animation: stage-heat 1.1s ea
   animation: retest-pulse 0.8s ease-in-out infinite;
 }
 .retest-badge[hidden] { display: none; }
+
+/* はずれ（C評価）：小役より控えめに、少し沈む */
+body.is-miss { --role: #8d93a6; --role-ink: #4c5266; --bulb-a: #b9bfd0; --bulb-b: #5a6076; --bulb-speed: 1.6s; --bg-glow: #2a2733; --aura: rgba(140, 146, 170, 0.35); --msg-color: #c4c9d8; --msg-glow: rgba(140, 146, 170, 0.6); }
+body.is-miss .reel { filter: brightness(0.88); }
+body.is-miss .report.is-small { color: #33343c; background: linear-gradient(175deg, #e9e8e3, #d5d3cc); box-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(0, 0, 0, 0.7); }
+
+/* ---------- モード選択 ---------- */
+
+.modebar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 1.5);
+  height: calc(var(--u) * 5.4);
+  margin-top: calc(var(--u) * 0.8);
+}
+.modebar button {
+  height: 100%;
+  min-width: calc(var(--u) * 27);
+  padding: 0 calc(var(--u) * 2);
+  font: inherit;
+  font-size: calc(var(--u) * 3.6);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  color: #b9a7a9;
+  border: calc(var(--u) * 0.45) solid #6b6f76;
+  border-radius: calc(var(--u) * 1.4);
+  background: linear-gradient(180deg, #3a3034, #17090c);
+}
+.modebar button[aria-pressed="true"] {
+  color: #1c1206;
+  border-color: #fff;
+  background: linear-gradient(180deg, #fff3bd, var(--gold) 55%, #b98410);
+  box-shadow: 0 0 calc(var(--u) * 2) var(--gold);
+}
+/* 起動直後は選べることが目立つように脈打たせる */
+.modebar.is-choosing button { animation: mode-call 1s ease-in-out infinite; }
+.modebar.is-choosing button:nth-of-type(2) { animation-delay: -0.5s; }
+.mode-key { position: absolute; right: 0; font-size: calc(var(--u) * 1.8); opacity: 0.6; }
+#mode-notice {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  z-index: 8;
+  translate: -50% 0;
+  white-space: nowrap;
+  padding: 0 calc(var(--u) * 2);
+  font-size: calc(var(--u) * 2.8);
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.85);
+  border-radius: 999px;
+}
+#mode-notice:empty { display: none; }
+
+/* 遊戯モード：青紫の筐体にする */
+body.mode-play #machine {
+  background:
+    linear-gradient(90deg, #0b2a66 0%, #0a0d1c 9%, #0d1022 50%, #0a0d1c 91%, #0b2a66 100%) padding-box,
+    linear-gradient(135deg, #d8f3ff, #4fc3ff 25%, #155a96 50%, #4fc3ff 75%, #d8f3ff) border-box;
+}
+body.mode-play .marquee {
+  background:
+    radial-gradient(ellipse at 50% 30%, #1d4fb8, #0a1746 60%, #03061a) padding-box,
+    var(--chrome) border-box;
+}
+body.mode-play #message { font-size: calc(var(--u) * 5.6); }
+
+/* ---------- 遊戯HUD ---------- */
+
+.hud {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: calc(var(--u) * 1);
+  height: calc(var(--u) * 8);
+  margin: calc(var(--u) * 0.8) 0 0;
+}
+.hud[hidden] { display: none; }
+.hud-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border: calc(var(--u) * 0.35) solid #7d848d;
+  border-radius: calc(var(--u) * 1);
+  background: #05070c;
+}
+.hud dt { font-size: calc(var(--u) * 1.9); line-height: 1.2; opacity: 0.75; }
+.hud dd {
+  margin: 0;
+  font-size: calc(var(--u) * 3.8);
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: #8ff0ff;
+  font-variant-numeric: tabular-nums;
+}
+.hud.is-art .hud-art {
+  border-color: #fff;
+  background: linear-gradient(180deg, #ffb300, #c4161c);
+  animation: hud-flash 0.6s ease-in-out infinite;
+}
+.hud.is-art .hud-art dd { color: #fff; }
+.hud.is-art .hud-art dt { opacity: 1; }
+.hud.is-near .hud-ceiling { border-color: #ff4b3e; animation: hud-flash 0.8s ease-in-out infinite; }
+.hud.is-near .hud-ceiling dd { color: #ff7a6e; }
 
 /* ---------- 成績通知書 ---------- */
 
@@ -754,6 +866,16 @@ body.is-fail .report-verdict { color: #9c0d12; }
   50% { scale: 1.08; }
 }
 
+@keyframes mode-call {
+  0%, 100% { box-shadow: 0 0 calc(var(--u) * 0.5) var(--gold); filter: brightness(1); }
+  50% { box-shadow: 0 0 calc(var(--u) * 3) var(--gold); filter: brightness(1.35); }
+}
+
+@keyframes hud-flash {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.55); }
+}
+
 @keyframes rays { to { transform: rotate(360deg); } }
 
 @keyframes bulb {
@@ -825,11 +947,14 @@ body.is-fail .report-verdict { color: #9c0d12; }
   .report,
   .report-stamp,
   .retest-badge,
+  .modebar button,
+  .hud-cell,
   .fx,
   .fx::before { animation: none !important; }
   .fx-pass::before,
   .fx-small { display: none; }
   .reel.is-spinning .strip { filter: none; }
+  .hud.is-art .hud-art, .hud.is-near .hud-ceiling { animation: none !important; }
   body.is-reach .reel.is-spinning { box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
   .lever-stick { transition: none; }
   .lights::before,
