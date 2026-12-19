@@ -349,7 +349,149 @@ body.is-fail .reel { filter: grayscale(0.6) brightness(0.8); }
 body.is-fail #message { animation: fail-flicker 2.2s linear infinite; }
 body.is-fail .lights { animation: fail-flicker 1.3s linear infinite; }
 
+/* ---------- 成績通知書 ---------- */
+
+/* top は指定しない：DOM 上の位置（リールの直下）にそのまま重なる */
+.report {
+  position: absolute;
+  left: calc(var(--u) * 2);
+  right: calc(var(--u) * 2);
+  z-index: 6;
+  margin-top: calc(var(--u) * 1.6);
+  padding: calc(var(--u) * 1.2) calc(var(--u) * 3) calc(var(--u) * 1.6);
+  color: #2a2118;
+  text-align: left;
+  border-radius: calc(var(--u) * 0.6);
+  /* 紙と罫線の二重枠 */
+  background: linear-gradient(175deg, #fffdf4, #f3ead2);
+  outline: calc(var(--u) * 0.25) double currentColor;
+  outline-offset: calc(var(--u) * -0.9);
+  box-shadow: 0 calc(var(--u) * 1.5) calc(var(--u) * 4) rgba(0, 0, 0, 0.75);
+  animation: report-in 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.report p, .report dl, .report dd { margin: 0; }
+
+.report-head {
+  text-align: center;
+  font-size: calc(var(--u) * 2);
+  font-weight: 700;
+  letter-spacing: 0.6em;
+  text-indent: 0.6em;
+}
+.report-verdict {
+  font-size: calc(var(--u) * 11);
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: #c4161c;
+}
+.report-list {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  column-gap: calc(var(--u) * 2.5);
+  font-size: calc(var(--u) * 2.1);
+  font-weight: 700;
+}
+.report-row {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 1);
+  border-bottom: 1px solid rgba(42, 33, 24, 0.45);
+  padding: calc(var(--u) * 0.3) 0;
+}
+.report-row dt { flex: none; font-size: 0.8em; opacity: 0.65; }
+.report-row.is-grade dd { font-size: 1.6em; font-weight: 900; line-height: 1; color: #c4161c; }
+.report-row.is-comment { grid-column: 1 / -1; }
+
+.report-stamp {
+  position: absolute;
+  right: calc(var(--u) * 4);
+  top: calc(var(--u) * 1.8);
+  width: calc(var(--u) * 15);
+  height: calc(var(--u) * 15);
+  display: grid;
+  place-items: center;
+  border: calc(var(--u) * 0.8) double #d4141c;
+  border-radius: 50%;
+  color: #d4141c;
+  font-size: calc(var(--u) * 5.4);
+  font-weight: 900;
+  transform: rotate(-14deg);
+  opacity: 0.9;
+  animation: stamp-in 0.3s cubic-bezier(0.6, 0, 1, 1) 0.35s both;
+}
+
+body.is-pass .report {
+  outline-color: #b8860b;
+  box-shadow: 0 0 0 calc(var(--u) * 0.6) var(--gold), 0 0 calc(var(--u) * 6) #ffd24a;
+}
+body.is-pass .report-verdict { color: #a86f00; text-shadow: 0 calc(var(--u) * 0.35) 0 #ffe27a; }
+
+body.is-fail .report {
+  rotate: -2.5deg;
+  color: #23232a;
+  background: linear-gradient(175deg, #d9d8d4, #b9b8b4);
+  animation-name: report-drop;
+  animation-timing-function: ease-in;
+}
+body.is-fail .report-verdict { color: #9c0d12; }
+
+/* 合格の光と紙吹雪／落単の暗幕（通知書より後ろ、筐体より手前） */
+.fx {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fx-pass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, #fffbe0, rgba(255, 210, 74, 0.6) 35%, transparent 70%);
+  animation: flash 0.9s ease-out both;
+}
+.fx-fail {
+  background: radial-gradient(ellipse at 50% 45%, transparent 28%, rgba(0, 0, 10, 0.82) 75%);
+  animation: fade-in 0.8s ease-out both;
+}
+.confetti {
+  position: absolute;
+  top: -4vh;
+  width: calc(var(--u) * 1.1);
+  height: calc(var(--u) * 2);
+  animation-name: confetti-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: 2;
+  animation-fill-mode: both;
+}
+
 /* ---------- アニメーション ---------- */
+
+@keyframes report-in {
+  from { opacity: 0; transform: translateY(calc(var(--u) * 8)) scale(0.7); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes report-drop {
+  from { opacity: 0; transform: translateY(calc(var(--u) * -5)) rotate(4deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes stamp-in {
+  from { opacity: 0; transform: rotate(8deg) scale(2.6); }
+  to { opacity: 0.9; transform: rotate(-14deg) scale(1); }
+}
+
+@keyframes flash { from { opacity: 1; } to { opacity: 0; } }
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+@keyframes confetti-fall {
+  from { transform: translate(0, 0) rotate(0deg); }
+  to { transform: translate(var(--drift), 112vh) rotate(var(--turn)); }
+}
 
 @keyframes rays { to { transform: rotate(360deg); } }
 
@@ -405,7 +547,12 @@ body.is-fail .lights { animation: fail-flicker 1.3s linear infinite; }
   .title,
   #machine,
   #message,
-  .reel { animation: none !important; }
+  .reel,
+  .report,
+  .report-stamp,
+  .fx,
+  .fx::before { animation: none !important; }
+  .fx-pass::before { display: none; }
   .reel.is-spinning .strip { filter: none; }
   body.is-reach .reel.is-spinning { box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
   .lights::before,
