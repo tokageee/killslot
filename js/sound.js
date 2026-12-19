@@ -197,44 +197,36 @@ Killslot.sound = (function () {
       stamp(now + STAMP_S, 0.85);
     },
 
+    // ここから小役と MISS：通知書が出ないので、すぐ鳴る短い音だけ（スタンプ音なし）
+
     // 教科書：ページをめくる音＋やわらかい上昇音
     book(now) {
       stopForResult();
-      const at = now + CARD_S;
-      noise('result', at, { dur: 0.12, vol: 0.28, freq: 2600, q: 0.7 });
-      noise('result', at + 0.13, { dur: 0.16, vol: 0.34, freq: 4200, q: 0.7 });
-      [392, 523, 659].forEach((freq, i) => {
-        tone('result', at + 0.22 + i * 0.12, { freq, dur: 0.4, vol: 0.2, attack: 0.04 });
+      noise('result', now, { dur: 0.1, vol: 0.3, freq: 3600, q: 0.7 });
+      [523, 659].forEach((freq, i) => {
+        tone('result', now + 0.08 + i * 0.08, { freq, dur: 0.18, vol: 0.2, attack: 0.02 });
       });
-      stamp(now + STAMP_S, 0.3);
     },
 
     // 出席：「ピッ、ピッ」という軽い確認音
     attend(now) {
       stopForResult();
-      const at = now + CARD_S;
-      tone('result', at, { freq: 880, dur: 0.1, vol: 0.26, type: 'triangle' });
-      tone('result', at + 0.14, { freq: 1175, dur: 0.22, vol: 0.26, type: 'triangle' });
-      noise('result', now + STAMP_S, { dur: 0.04, vol: 0.4, freq: 2000, q: 2 });
-      stamp(now + STAMP_S, 0.4);
+      tone('result', now, { freq: 880, dur: 0.07, vol: 0.26, type: 'triangle' });
+      tone('result', now + 0.1, { freq: 1175, dur: 0.14, vol: 0.26, type: 'triangle' });
     },
 
-    // 再試験：期待が上がっていく上昇音
+    // 再試験：駆け上がる短い上昇音
     retest(now) {
       stopForResult();
-      const at = now + CARD_S;
-      tone('result', at, { freq: 220, to: 880, dur: 0.6, vol: 0.12, type: 'sawtooth', attack: 0.05 });
-      [440, 554, 659, 880, 1109].forEach((freq, i) => {
-        tone('result', at + i * 0.11, { freq, dur: i === 4 ? 0.5 : 0.12, vol: 0.18, type: 'square', attack: 0.01 });
+      [440, 659, 880, 1109].forEach((freq, i) => {
+        tone('result', now + i * 0.07, { freq, dur: i === 3 ? 0.25 : 0.08, vol: 0.18, type: 'square', attack: 0.01 });
       });
-      stamp(now + STAMP_S, 0.35);
     },
 
-    // はずれ（C評価）：短く低い音と、ごく軽いスタンプ
+    // はずれ：短く低い音を1つ
     miss(now) {
       stopForResult();
-      tone('result', now + CARD_S, { freq: 196, to: 165, dur: 0.22, vol: 0.3, type: 'triangle', attack: 0.01 });
-      stamp(now + STAMP_S, 0.18);
+      tone('result', now, { freq: 196, to: 165, dur: 0.16, vol: 0.3, type: 'triangle', attack: 0.01 });
     },
   };
 

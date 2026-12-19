@@ -1,4 +1,5 @@
 // 【担当 B】リーチ演出と、単位取得・落単の結果画面（成績通知書）。
+// 通知書を出すのは 777 と 77BAR だけ。小役と MISS はメッセージと筐体の色だけで流す。
 // 通知書と紙吹雪はここで作って、clear() でまとめて片付ける。
 window.Killslot = window.Killslot || {};
 
@@ -27,49 +28,11 @@ Killslot.effects = (function () {
       stamp: '落単',
       comment: '落単は出席に数えません。来年またお会いしましょう。',
     },
-    // ここから小役（small: 通知書も演出も控えめ）
-    BOOK3: {
-      small: true,
-      state: 'is-book',
-      message: '教科書ゲット！',
-      verdict: '教科書ゲット',
-      grade: '加点',
-      judge: '小役',
-      stamp: '本',
-      comment: '教科書を入手。まずは開くところから。',
-    },
-    ATTEND3: {
-      small: true,
-      state: 'is-attend',
-      message: '出席点アップ！',
-      verdict: '出席点アップ',
-      grade: '加点',
-      judge: '小役',
-      stamp: '出',
-      comment: '出席点が増えました。来るだけでえらい。',
-    },
-    RETEST3: {
-      small: true,
-      state: 'is-retest',
-      message: '再試験チャンス！ 次の1回に期待',
-      verdict: '再試験チャンス',
-      grade: '保留',
-      judge: '再試験',
-      stamp: '再',
-      comment: 'まだ終わっていません。次の1回に期待。',
-    },
-    // 遊戯で一番多い外れ。小役よりさらに控えめ（quiet: 画面全体の演出なし）
-    MISS: {
-      small: true,
-      quiet: true,
-      state: 'is-miss',
-      message: 'はずれ…評価C',
-      verdict: 'C評価',
-      grade: 'C',
-      judge: 'はずれ',
-      stamp: 'C',
-      comment: '…はずれ。次へいこう。',
-    },
+    // ここから小役と MISS。card: false は通知書も画面全体の演出も出さない
+    BOOK3: { card: false, state: 'is-book', message: '教科書ゲット！' },
+    ATTEND3: { card: false, state: 'is-attend', message: '出席点アップ！' },
+    RETEST3: { card: false, state: 'is-retest', message: '再試験チャンス！ 次の1回に期待' },
+    MISS: { card: false, state: 'is-miss', message: 'はずれ…評価C' },
   };
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -103,7 +66,7 @@ Killslot.effects = (function () {
   }
 
   function buildCard(data) {
-    const card = make('article', data.small ? 'report is-small' : 'report');
+    const card = make('article', 'report');
     card.appendChild(make('p', 'report-head', '成績通知書'));
     card.appendChild(make('p', 'report-verdict', data.verdict));
 
@@ -127,9 +90,9 @@ Killslot.effects = (function () {
     return card;
   }
 
-  // 画面全体の飾り：合格は光と紙吹雪、落単は暗幕、小役は一瞬の光だけ
+  // 画面全体の飾り：合格は光と紙吹雪、落単は暗幕
   function buildFx(data) {
-    const kind = data.small ? 'fx-small' : data.state === 'is-pass' ? 'fx-pass' : 'fx-fail';
+    const kind = data.state === 'is-pass' ? 'fx-pass' : 'fx-fail';
     const fx = make('div', `fx ${kind}`);
     fx.setAttribute('aria-hidden', 'true');
     if (data.state !== 'is-pass' || reducedMotion.matches) return fx;
@@ -159,11 +122,12 @@ Killslot.effects = (function () {
       setState(data.state);
       setRetest(result === 'RETEST3');
       setMessage(data.message);
+      if (data.card === false) return;
       timer = setTimeout(() => {
         timer = null;
         // #reels の直後に置く（リールを隠さず、すぐ下に重ねて表示する）
         document.getElementById('reels').after(buildCard(data));
-        if (!data.quiet) document.body.appendChild(buildFx(data));
+        document.body.appendChild(buildFx(data));
       }, CARD_DELAY_MS);
     },
     clear() {

@@ -594,7 +594,6 @@ body:is(.is-book, .is-attend, .is-retest) .stage { animation: stage-heat 1.1s ea
 /* はずれ（C評価）：小役より控えめに、少し沈む */
 body.is-miss { --role: #8d93a6; --role-ink: #4c5266; --bulb-a: #b9bfd0; --bulb-b: #5a6076; --bulb-speed: 1.6s; --bg-glow: #2a2733; --aura: rgba(140, 146, 170, 0.35); --msg-color: #c4c9d8; --msg-glow: rgba(140, 146, 170, 0.6); }
 body.is-miss .reel { filter: brightness(0.88); }
-body.is-miss .report.is-small { color: #33343c; background: linear-gradient(175deg, #e9e8e3, #d5d3cc); box-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(0, 0, 0, 0.7); }
 
 /* ---------- モード選択 ---------- */
 
@@ -789,18 +788,6 @@ body.is-fail .report {
 }
 body.is-fail .report-verdict { color: #9c0d12; }
 
-/* 小役の通知書：見出しが長いので文字とスタンプを一回り小さく */
-.report.is-small { outline-color: var(--role-ink); box-shadow: 0 0 0 calc(var(--u) * 0.6) var(--role), 0 0 calc(var(--u) * 4) var(--role); }
-.report.is-small .report-verdict { font-size: calc(var(--u) * 7.8); line-height: 1.7; color: var(--role-ink); }
-.report.is-small .report-row.is-grade dd { color: var(--role-ink); }
-.report.is-small .report-stamp {
-  width: calc(var(--u) * 14);
-  height: calc(var(--u) * 14);
-  font-size: calc(var(--u) * 7.5);
-  color: var(--role-ink);
-  border-color: var(--role-ink);
-}
-
 /* 合格の光と紙吹雪／落単の暗幕（通知書より後ろ、筐体より手前） */
 .fx {
   position: fixed;
@@ -819,10 +806,6 @@ body.is-fail .report-verdict { color: #9c0d12; }
 .fx-fail {
   background: radial-gradient(ellipse at 50% 45%, transparent 28%, rgba(0, 0, 10, 0.82) 75%);
   animation: fade-in 0.8s ease-out both;
-}
-.fx-small {
-  background: radial-gradient(circle at 50% 55%, var(--role), transparent 55%);
-  animation: flash 0.8s ease-out both;
 }
 .confetti {
   position: absolute;
@@ -951,8 +934,7 @@ body.is-fail .report-verdict { color: #9c0d12; }
   .hud-cell,
   .fx,
   .fx::before { animation: none !important; }
-  .fx-pass::before,
-  .fx-small { display: none; }
+  .fx-pass::before { display: none; }
   .reel.is-spinning .strip { filter: none; }
   .hud.is-art .hud-art, .hud.is-near .hud-ceiling { animation: none !important; }
   body.is-reach .reel.is-spinning { box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
