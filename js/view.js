@@ -333,17 +333,26 @@ Killslot.createView = function createView() {
     };
     const panel = document.getElementById('debug');
     const before = panel.querySelector('[data-call="reset"]');
-    const add = (label, hud) => {
+    // enter: game の状態を実際に切り替える処理。無ければ（または game が未対応なら）サンプル表示
+    const add = (label, hud, enter) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = label;
+      // フォーカスを残さない（スペースキーはレバー専用にする）
+      b.addEventListener('mousedown', (e) => e.preventDefault());
       b.addEventListener('click', () => {
+        const game = Killslot.game;
+        if (enter && game && typeof game.debugSetState === 'function') {
+          enter(game);
+          return;
+        }
         games += 1;
         target.showHud(Object.assign({}, hud, { games }));
       });
       panel.insertBefore(b, before);
     };
-    Object.keys(STATES).forEach((key) => add(`HUD ${STATES[key][0]}`, Object.assign({}, sample, stateOf(key))));
+    Object.keys(STATES).forEach((key) => add(`HUD ${STATES[key][0]}`, Object.assign({}, sample, stateOf(key)),
+      (game) => (key === 'kakusei' ? game.debugSetState('st', { stPhase: 'kakusei' }) : game.debugSetState(key))));
     add('HUD 一発勝負', Object.assign({}, sample, { mode: 'oneshot' }));
     add('HUD 旧形式', { mode: 'play', medals: 100, state: 'normal', cycle: 2, cycleGame: 7, event: null });
     Object.keys(eventState).forEach((name) => {
