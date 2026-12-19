@@ -265,6 +265,15 @@ Killslot.sound = (function () {
       stamp(at + 1.25, 0.6);
     },
 
+    // ベル：「チン、チン」と響く2音
+    bell(now) {
+      stopForResult();
+      [0, 0.13].forEach((d) => {
+        tone('result', now + d, { freq: 1760, dur: 0.3, vol: 0.2, type: 'triangle' });
+        tone('result', now + d, { freq: 2637, dur: 0.2, vol: 0.09 });
+      });
+    },
+
     // はずれ：短く低い音を1つ
     miss(now) {
       stopForResult();

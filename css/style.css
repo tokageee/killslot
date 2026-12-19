@@ -571,8 +571,9 @@ body.is-attend { --role: #2fc565; --role-ink: #0d6e2e; --bulb-a: #d3ffdf; --bulb
 body.is-retest { --role: #b45cff; --role-ink: #6c1fae; --bulb-a: #ffd9a0; --bulb-b: #a53cff; --bg-glow: #45126e; --aura: rgba(180, 80, 255, 0.8); --msg-color: #e2bcff; --msg-glow: rgba(180, 80, 255, 0.95); }
 /* 全科目チャンス：桃色と金 */
 body.is-composite { --role: #ff4fa3; --role-ink: #a3125f; --bulb-a: #fff1a8; --bulb-b: #ff4fa3; --bg-glow: #6e1246; --aura: rgba(255, 80, 165, 0.8); --msg-color: #ffc2e0; --msg-glow: rgba(255, 80, 165, 0.95); }
-body:is(.is-book, .is-attend, .is-retest, .is-composite) { --bulb-speed: 0.55s; }
-body:is(.is-book, .is-attend, .is-retest, .is-composite) .stage { animation: stage-heat 1.1s ease-in-out infinite; border-color: var(--role); }
+body.is-bell { --role: #ffd400; --role-ink: #8a6d00; --bulb-a: #fff9c4; --bulb-b: #ffd400; --bg-glow: #6e5800; --aura: rgba(255, 212, 0, 0.75); --msg-color: #ffef8a; --msg-glow: rgba(255, 212, 0, 0.9); }
+body:is(.is-book, .is-attend, .is-retest, .is-composite, .is-bell) { --bulb-speed: 0.55s; }
+body:is(.is-book, .is-attend, .is-retest, .is-composite, .is-bell) .stage { animation: stage-heat 1.1s ease-in-out infinite; border-color: var(--role); }
 
 /* ---------- 再試験チャンス中の札（マーキーと中央パネルの境目） ---------- */
 
@@ -927,6 +928,63 @@ body.is-pass .report.is-premium {
 }
 /* 5文字の見出しはスタンプに重ならない大きさにする */
 body.is-pass .report.is-premium .report-verdict { font-size: calc(var(--u) * 7); letter-spacing: 0; margin-right: calc(var(--u) * 10); }
+/* 押し順の番号：各リールの下端に出す */
+.reel[data-push]::before {
+  content: attr(data-push);
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--u) * 0.8);
+  z-index: 3;
+  width: calc(var(--u) * 7);
+  height: calc(var(--u) * 7);
+  margin-left: calc(var(--u) * -3.5);
+  display: grid;
+  place-content: center;
+  border: calc(var(--u) * 0.6) solid #fff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #ffb300, #c43a00);
+  box-shadow: 0 0 calc(var(--u) * 2) #ffd24a;
+  font-size: calc(var(--u) * 4.6);
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+}
+.spill {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--u) * 1);
+  z-index: 4;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 3);
+  border: calc(var(--u) * 0.4) solid #9fb0d8;
+  border-radius: 999px;
+  background: rgba(10, 14, 32, 0.95);
+  font-size: calc(var(--u) * 3.6);
+  font-weight: 900;
+  white-space: nowrap;
+  color: #cfe0ff;
+}
+.spill[hidden] { display: none; }
+
+/* オート中の表示 */
+.auto-badge {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  z-index: 25;
+  margin: 0;
+  padding: 0.4em 1em;
+  border: 2px solid #7fffd0;
+  border-radius: 999px;
+  background: rgba(0, 40, 28, 0.95);
+  font-size: 20px;
+  font-weight: 900;
+  color: #c8ffe9;
+  pointer-events: none;
+}
+.auto-badge small { margin-left: 0.8em; font-size: 0.6em; font-weight: 400; }
+.auto-badge[hidden] { display: none; }
 
 /* ---------- 成績通知書 ---------- */
 

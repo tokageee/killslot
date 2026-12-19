@@ -5,7 +5,7 @@
 window.Killslot = window.Killslot || {};
 
 Killslot.effects = (function () {
-  const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail', 'is-book', 'is-attend', 'is-retest', 'is-composite', 'is-miss', 'is-stbonus', 'is-cyclemiss', 'is-memorystep'];
+  const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail', 'is-book', 'is-attend', 'is-retest', 'is-composite', 'is-bell', 'is-miss', 'is-stbonus', 'is-cyclemiss', 'is-memorystep'];
   const CARD_DELAY_MS = 450; // 3 本目の着地を見せてから通知書を出す（ゲームの進行は待たせない）
   const CONFETTI_COUNT = 180;
   const WRITE_START_S = 0.8;  // 講評の自動書記を始める時刻（通知書が出てから。スタンプの後）
@@ -51,6 +51,7 @@ Killslot.effects = (function () {
     BOOK3: { card: false, state: 'is-book', message: '教科書ゲット！' },
     ATTEND3: { card: false, state: 'is-attend', message: '出席点アップ！' },
     RETEST3: { card: false, state: 'is-retest', message: '再試験チャンス！ 次の1回に期待' },
+    BELL: { card: false, state: 'is-bell', message: 'ベル' },
     COMPOSITE: { card: false, state: 'is-composite', message: '全科目チャンス！' },
     MISS: { card: false, state: 'is-miss', message: 'はずれ…評価C' },
   };
