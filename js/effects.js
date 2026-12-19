@@ -7,7 +7,12 @@ window.Killslot = window.Killslot || {};
 Killslot.effects = (function () {
   const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail', 'is-book', 'is-attend', 'is-retest', 'is-miss', 'is-stbonus', 'is-cyclemiss'];
   const CARD_DELAY_MS = 450; // 3 本目の着地を見せてから通知書を出す（ゲームの進行は待たせない）
-  const CONFETTI_COUNT = 90;
+  const CONFETTI_COUNT = 180;
+  const WRITE_START_S = 0.8;  // 講評の自動書記を始める時刻（通知書が出てから。スタンプの後）
+  const WRITE_STEP_S = 0.07;  // 1文字ごとの間隔
+  const SLAM_MS = 650;        // 落単スタンプが着くまで（通知書が出てから。style.css の stamp-slam と合わせる）
+  // STボーナスの数字の伸び方（ms）。前半 split 刻み → 一度止まる → 残り。sound.js の stBonus と合わせる
+  const COUNT = { start: 350, step1: 70, pause: 500, step2: 90, split: 8, hold: 1100 };
   const CONFETTI_COLORS = ['#ffd24a', '#fff1a8', '#f4c430', '#ff4b3e', '#ffffff'];
 
   const RESULTS = {
@@ -19,6 +24,7 @@ Killslot.effects = (function () {
       judge: '合格',
       stamp: '合格',
       comment: '奇跡の引き。この運は期末まで取っておきましょう。',
+      write: true,
     },
     '77BAR': {
       state: 'is-fail',
@@ -53,6 +59,64 @@ Killslot.effects = (function () {
   let timer = null;
   let current = null; // 表示待ち・表示中の結果（状態の出来事と重なったときに使う）
 
+  let countTimers = [];
+  let countDone = null; // 数字の伸びを打ち切るときに、本当の値へ戻す
+  let slam = null;      // 落単スタンプの画面揺れ
+
+  function stopCountUp() {
+    countTimers.forEach(clearTimeout);
+    countTimers = [];
+    if (countDone) countDone();
+    countDone = null;
+    document.querySelectorAll('.gain').forEach((el) => el.remove());
+    document.body.classList.remove('is-counting');
+  }
+
+  // STボーナス：残りゲーム数が from から伸び、デッキの上に「+NG」が出る
+  function countUp(from, to) {
+    const left = document.getElementById('hud-left');
+    const start = Number.isFinite(from) && from < to ? from : 0;
+    const gain = make('p', 'gain');
+    gain.setAttribute('aria-hidden', 'true');
+    document.querySelector('.deck').appendChild(gain);
+    document.body.classList.add('is-counting');
+    const show = (n) => {
+      gain.textContent = `+${n}G`;
+      left.textContent = `${start + Math.round((to - start) * (n / to))}G`;
+    };
+    countDone = () => { left.textContent = `${to}G`; };
+    show(0);
+    const split = Math.min(COUNT.split, to);
+    let at = COUNT.start;
+    for (let n = 1; n <= to; n++) {
+      at += n <= split ? COUNT.step1 : COUNT.step2;
+      if (n === split + 1) at += COUNT.pause;
+      countTimers.push(setTimeout(() => {
+        show(n);
+        gain.classList.toggle('is-second', n > split);
+        gain.classList.toggle('is-held', n === split);
+      }, at));
+    }
+    countTimers.push(setTimeout(stopCountUp, at + COUNT.hold));
+  }
+
+  // 覚醒の「3・2・1」。下部液晶の左に大きく出す（null で消す）
+  function setCountdown(n) {
+    const msg = document.getElementById('message');
+    const value = n ? String(n) : '';
+    const changed = msg.dataset.count !== value;
+    if (!changed) return false;
+    document.body.classList.remove('is-countdown');
+    if (value) {
+      msg.dataset.count = value;
+      void msg.offsetWidth; // 数字が変わるたびに動きをやり直す
+      document.body.classList.add('is-countdown');
+    } else {
+      delete msg.dataset.count;
+    }
+    return !!value;
+  }
+
   function setMessage(text) {
     document.getElementById('message').textContent = text;
   }
@@ -65,6 +129,9 @@ Killslot.effects = (function () {
   function removeResult() {
     clearTimeout(timer);
     timer = null;
+    stopCountUp();
+    if (slam) slam.cancel();
+    slam = null;
     document.querySelectorAll('.report, .fx').forEach((el) => el.remove());
   }
 
@@ -94,7 +161,18 @@ Killslot.effects = (function () {
     ]).forEach(([label, value, cls]) => {
       const row = make('div', `report-row ${cls}`.trim());
       row.appendChild(make('dt', '', label));
-      row.appendChild(make('dd', '', value));
+      const dd = make('dd', '', value);
+      // 自動書記：1文字ずつ現れる（タイマーは使わず CSS の遅延だけ。通知書を消せば一緒に消える）
+      if (data.write && cls === 'is-comment' && !reducedMotion.matches) {
+        dd.textContent = '';
+        dd.classList.add('is-writing');
+        Array.from(value).forEach((ch, i) => {
+          const span = make('span', '', ch);
+          span.style.animationDelay = `${WRITE_START_S + i * WRITE_STEP_S}s`;
+          dd.appendChild(span);
+        });
+      }
+      row.appendChild(dd);
       list.appendChild(row);
     });
     card.appendChild(list);
@@ -118,6 +196,17 @@ Killslot.effects = (function () {
     const card = buildCard({ verdict: data.verdict, stamp: data.stamp, rows });
     card.classList.add('is-transition', data.tone);
     return card;
+  }
+
+  // 落単スタンプが着いた瞬間に筐体を揺らす。
+  // left/top を使う（transform だと重なり順が変わり、揺れる間だけ通知書が暗幕の下に入る）
+  function slamShake() {
+    if (reducedMotion.matches) return null;
+    const at = (x, y) => ({ left: `calc(var(--u) * ${x})`, top: `calc(var(--u) * ${y})` });
+    return document.getElementById('machine').animate(
+      [at(0, 0), at(-0.8, 2.2), at(0.7, -1.4), at(-0.5, 0.9), at(0.3, -0.4), at(0, 0)],
+      { duration: 420, delay: SLAM_MS }
+    );
   }
 
   // 画面全体の飾り：合格は光と紙吹雪、落単は暗幕
@@ -158,10 +247,12 @@ Killslot.effects = (function () {
         timer = null;
         placeCard(buildCard(data));
         document.body.appendChild(buildFx(data));
+        if (data.state === 'is-fail') slam = slamShake();
       }, CARD_DELAY_MS);
     },
     // 遊戯の状態の出来事（result() の直後に呼ばれる）。鳴らす音の名前を返す（無ければ null）
-    event(name, hud) {
+    // from: STボーナス前に表示していた残りゲーム数
+    event(name, hud, from) {
       const shift = TRANSITIONS[name];
       if (shift) {
         // 出る前の結果通知書は取り消して、1枚にまとめる
@@ -184,15 +275,18 @@ Killslot.effects = (function () {
       removeResult();
       setState(notice.state);
       setMessage(notice.message);
+      if (name === 'stBonus' && Number.isFinite(hud.stLeft) && hud.stLeft > 0) countUp(from, hud.stLeft);
       return name;
     },
     clear() {
       removeResult();
       current = null;
       setState(null);
+      setCountdown(null);
       setMessage('スペースキーでレバーを引く');
     },
     setRetest,
+    setCountdown,
     isRetest() {
       return !document.getElementById('retest').hidden;
     },

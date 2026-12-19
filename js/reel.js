@@ -17,6 +17,10 @@ Killslot.reels = (function () {
   const CELL_MS = 75;        // 回転中に 1 コマ流れる時間
   const STOP_MS = 500;       // 止める指示から落ち着くまで
   const STOP_CELLS = 6;      // 止まる前に流れるコマ数
+  // リーチ後の最後の1本だけの滑り。SLIDE_LAND（中央に来る時点）は sound.js の SLIDE_LAND_S と合わせる。
+  // 全体は config の resultDelayMs（1500ms）より短くして、結果の通知書とぶつからないようにする
+  const SLIDE_MS = 1100;
+  const SLIDE_LAND = 1000;
   const FIRST_CELL = -1;     // 中央より上に用意するコマ
   // 中央より下に用意するコマ。回転用は 1 周ぶん、停止用は滑り込みぶん
   const SPIN_LAST = SYMBOLS.length + 1;
@@ -48,7 +52,7 @@ Killslot.reels = (function () {
       strip.appendChild(cell);
     }
     reel.replaceChildren(strip);
-    reel.classList.remove('is-spinning', 'is-stopped');
+    reel.classList.remove('is-spinning', 'is-stopped', 'is-sliding');
     return strip;
   }
 
@@ -72,12 +76,28 @@ Killslot.reels = (function () {
     );
   }
 
-  function stop(index, symbol) {
+  // slide: リーチ後の最後の1本。滑ったら true を返す（音の出し分け用）
+  function stop(index, symbol, slide) {
     const strip = render(index, symbol, STOP_LAST);
     reelEl(index).classList.add('is-stopped');
-    if (reducedMotion.matches) return;
+    if (reducedMotion.matches) return false;
 
     const blur = (n) => `blur(calc(var(--u) * ${n}))`;
+    if (slide) {
+      reelEl(index).classList.add('is-sliding');
+      strip.animate(
+        [
+          { transform: shift(STOP_CELLS), filter: blur(0.35), easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)' },
+          { transform: shift(1.45), filter: blur(0.08), offset: 0.3, easing: 'linear' },      // ゆっくり滑る
+          { transform: shift(0.45), filter: blur(0), offset: 0.78, easing: 'cubic-bezier(0.6, 0, 1, 1)' }, // 吸い込まれる
+          { transform: shift(0), filter: blur(0), offset: SLIDE_LAND / SLIDE_MS },
+          { transform: shift(-0.07), filter: blur(0), offset: 0.95 },
+          { transform: shift(0), filter: blur(0) },
+        ],
+        { duration: SLIDE_MS }
+      );
+      return true;
+    }
     strip.animate(
       [
         { transform: shift(STOP_CELLS), filter: blur(0.35), easing: 'cubic-bezier(0.2, 0.5, 0.4, 1)' },
@@ -87,6 +107,7 @@ Killslot.reels = (function () {
       ],
       { duration: STOP_MS }
     );
+    return false;
   }
 
   function resetAll() {
