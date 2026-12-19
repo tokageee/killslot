@@ -49,7 +49,7 @@ Killslot.effects = (function () {
     czStart: { tone: 'is-start', sound: 'czStart', stamp: '補講', verdict: (h, n) => named(n, ' 開始', '補講チャンス開始'), comment: 'ここで取り返せ。' },
     czSuccess: { tone: 'is-start', sound: 'czWin', stamp: '合格', verdict: () => '補講合格', comment: '次の関門へ進みます。' },
     czFail: { tone: 'is-end', sound: 'czLose', stamp: '不可', verdict: () => '補講不合格', comment: '通常に戻ります。' },
-    bonusStart: { tone: 'is-start', sound: 'shiftStart', stamp: '突入', verdict: (h, n) => (/ボーナス/.test(n) ? n : 'ボーナス突入'), comment: (h) => (h.state === 'episode' ? '単位を掴むまでの物語。' : '単位ポイントを貯めろ。') },
+    bonusStart: { tone: 'is-start', sound: 'shiftStart', stamp: '突入', verdict: (h, n) => (/ボーナス/.test(n) ? n : 'ボーナス突入'), comment: (h) => (h.state === 'bonusEpisode' ? '単位を掴むまでの物語。' : '単位ポイントを貯めろ。') },
     bonusEnd: {
       tone: 'is-end', sound: 'shiftEnd', stamp: '終了', verdict: () => 'ボーナス終了', comment: 'おつかれさまでした。',
       row: (h) => ['単位ポイント', paid(h.lastPoints, 'pt') || (h.bonusPoint > 0 ? paid(h.bonusPoint, 'pt') : null)],
@@ -71,7 +71,7 @@ Killslot.effects = (function () {
       state: 'is-stbonus', sound: 'stBonus',
       // 払い出し決定パートへ移るときは、残りGがこのあと戻るので出さない
       message: (h) => {
-        if (h.state === 'payout') return 'STボーナス！\n払い出し決定';
+        if (h.state === 'stAttack') return 'STボーナス！\n払い出し決定';
         return Number.isFinite(h.stLeft) && h.stLeft > 0 ? `STボーナス！\n残り${h.stLeft}G` : 'STボーナス！';
       },
     },

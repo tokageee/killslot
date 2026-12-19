@@ -49,18 +49,10 @@ Killslot.createView = function createView() {
   let holdCount = false;    // reset と同じ処理内の showHud ではカウントダウンを出し直さない
   let demoTimers = [];      // ?debug の通し再生
 
-  // game.js の state（cz / bonus / episode / st / payout / memory / flame / graduation）を
-  // 表示キーに読み替える。cz は czType、上位ST は stTier で分ける。知らない state は通常
-  const CZ_KEYS = { report: 'czReport', practice: 'czPractice', professor: 'czProfessor' };
-  const TIER_KEYS = { honor: 'stHonor', special: 'stSpecial', ura: 'stUra' };
-  const STATE_KEYS = { bonus: 'bonusRetest', episode: 'bonusEpisode', payout: 'stAttack', graduation: 'bonusGraduation' };
-
+  // 知らない state は通常として扱う（旧 getHud の 'bonus' / 'st' も読み替える）
   function playStateOf(hud) {
-    if (hud.state === 'cz') return CZ_KEYS[hud.czType] || 'czReport';
-    if (hud.state === 'st') {
-      return TIER_KEYS[hud.stTier] || (hud.stPhase === 'kakusei' ? 'kakusei' : 'st');
-    }
-    const state = STATE_KEYS[hud.state] || hud.state;
+    const state = hud.state === 'bonus' ? 'bonusRetest' : hud.state;
+    if (state === 'st') return hud.stPhase === 'kakusei' ? 'kakusei' : 'st';
     return Object.prototype.hasOwnProperty.call(STATES, state) ? state : 'normal';
   }
 
@@ -163,8 +155,8 @@ Killslot.createView = function createView() {
     if (shownMode === 'play') renderHud(hud);
     renderSetting(hud);
     // ST残り3G以下（覚醒）は「3→2→1」を液晶に出す
-    // 上位STは状態名が変わらないので、stPhase で判定する
-    const counting = shownMode === 'play' && hud.state === 'st' && hud.stPhase === 'kakusei' && hud.stLeft >= 1 && hud.stLeft <= 3;
+    // 上位STは表示キーが 'kakusei' にならないので、stPhase で判定する（stPhase は ST 中だけ入る）
+    const counting = shownMode === 'play' && hud.stPhase === 'kakusei' && hud.stLeft >= 1 && hud.stLeft <= 3;
     if (!counting) effects.setCountdown(null);
     else if (!holdCount && effects.setCountdown(hud.stLeft) && syncRetest) sound.play('count');
     if (syncRetest && 'retestBonus' in hud) {
@@ -332,14 +324,7 @@ Killslot.createView = function createView() {
       episodePaidMax: 150, stLeft: 18, stPhase: 'kyoto', stTier: null, totalPaid: 1234, memoryLeft: 52,
       memoryPoint: 60, memoryEpisode: 2, flameLeft: 3, event: null,
     };
-    const stateOf = (key) => {
-      if (key === 'kakusei') return { state: 'st', stPhase: 'kakusei', stTier: 'normal', stLeft: 3 };
-      const cz = Object.keys(CZ_KEYS).find((t) => CZ_KEYS[t] === key);
-      if (cz) return { state: 'cz', czType: cz, czLife: 5 };
-      const tier = Object.keys(TIER_KEYS).find((t) => TIER_KEYS[t] === key);
-      if (tier) return { state: 'st', stTier: tier };
-      return { state: Object.keys(STATE_KEYS).find((s) => STATE_KEYS[s] === key) || key };
-    };
+    const stateOf = (key) => (key === 'kakusei' ? { state: 'st', stPhase: 'kakusei', stLeft: 3 } : { state: key });
     const eventState = {
       czStart: 'czReport', czSuccess: 'czPractice', czFail: 'czProfessor', bonusStart: 'bonusRetest',
       bonusEnd: 'normal', stStart: 'st', stBonus: 'st', stEnd: 'normal', memoryStart: 'memory',
