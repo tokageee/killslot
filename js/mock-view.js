@@ -10,5 +10,6 @@ Killslot.createMockView = function createMockView() {
     showReach: () => log('showReach()'),
     showResult: (result) => log(`showResult('${result}')`),
     reset: () => log('reset()'),
+    showHud: (hud) => log('showHud()', JSON.stringify(hud)), // 任意（なくても game は動く）
   };
 };
