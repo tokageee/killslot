@@ -331,7 +331,7 @@ body::after {
 .reel.is-stopped { animation: reel-hit 0.22s ease-out 0.29s; }
 
 /* リーチ後の滑り：中央に来る瞬間（reel.js の SLIDE_LAND）に衝撃を合わせる */
-.reel.is-stopped.is-sliding { animation: reel-hit 0.3s ease-out 1s; }
+.reel.is-stopped.is-sliding { animation: reel-hit 0.3s ease-out 1.25s; }
 .reel.is-sliding { border-color: var(--gold-light); box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
 
 /* ---------- 操作デッキ ---------- */

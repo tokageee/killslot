@@ -6,8 +6,9 @@
 window.Killslot = window.Killslot || {};
 
 Killslot.reels = (function () {
-  // 帯に並ぶ順番（この 1 周を繰り返す）
-  const SYMBOLS = ['7', 'BOOK', 'BAR', 'ATTEND', 'RETEST'];
+  // 帯に並ぶ順番（この 1 周を繰り返す）。
+  // 7 と落単（BAR）は隣同士にする：リーチの滑りで、両方が同時に見える位置まで同じ動きにするため
+  const SYMBOLS = ['7', 'BAR', 'BOOK', 'ATTEND', 'RETEST'];
   // リール面に描く文字（ここに無い絵柄は文字列をそのまま出す）
   const GLYPHS = { BAR: '落単', BOOK: '本', ATTEND: '出', RETEST: '再' };
   const IDLE = ['7', '7', '?'];
@@ -19,9 +20,9 @@ Killslot.reels = (function () {
   const STOP_CELLS = 6;      // 止まる前に流れるコマ数
   // リーチ後の最後の1本だけの滑り。SLIDE_LAND（中央に来る時点）は sound.js の SLIDE_LAND_S と合わせる。
   // 全体は config の resultDelayMs（1500ms）より短くして、結果の通知書とぶつからないようにする
-  const SLIDE_MS = 1100;
-  const SLIDE_LAND = 1000;
-  const FIRST_CELL = -1;     // 中央より上に用意するコマ
+  const SLIDE_MS = 1380;
+  const SLIDE_LAND = 1250;
+  const FIRST_CELL = -2;     // 中央より上に用意するコマ
   // 中央より下に用意するコマ。回転用は 1 周ぶん、停止用は滑り込みぶん
   const SPIN_LAST = SYMBOLS.length + 1;
   const STOP_LAST = STOP_CELLS + 1;
@@ -76,6 +77,28 @@ Killslot.reels = (function () {
     );
   }
 
+  // リーチの滑り。位置 s は「7 が中央」を 0 とするコマ数（落単が中央なら 1）。
+  // 777 でも 77落単でも、7 と落単の中間（s = 0.5 前後）までは帯も動きも完全に同じで、
+  // 最後の半コマだけ、進んで 7 か、戻って落単に決まる
+  function slideFrames(symbol, blur) {
+    const seven = SYMBOLS.indexOf('7') - SYMBOLS.indexOf(symbol); // この帯で 7 がある位置
+    const at = (s, b, ms, easing) => ({
+      transform: shift(seven + s), filter: blur(b), offset: ms / SLIDE_MS, easing: easing || 'linear',
+    });
+    const landed = (cells, ms) => ({ transform: shift(cells), filter: blur(0), offset: ms / SLIDE_MS });
+    const overshoot = -Math.sign(seven + 0.5) * 0.06; // 最後に動いた向きへ少しだけ行き過ぎる
+    return [
+      at(STOP_CELLS, 0.35, 0, 'cubic-bezier(0.2, 0.6, 0.4, 1)'),
+      at(2.2, 0.22, 250),
+      at(1.2, 0.2, 600, 'cubic-bezier(0.3, 0.5, 0.5, 1)'), // 落単が中央をかすめ、7 が上から入る
+      at(0.54, 0.2, 1050),                                 // 最後の1コマはじわじわ
+      at(0.46, 0.2, 1150, 'cubic-bezier(0.7, 0, 1, 1)'),   // 中間で粘ってから一気に決まる
+      landed(0, SLIDE_LAND),
+      landed(overshoot, 1310),
+      landed(0, SLIDE_MS),
+    ];
+  }
+
   // slide: リーチ後の最後の1本。滑ったら true を返す（音の出し分け用）
   function stop(index, symbol, slide) {
     const strip = render(index, symbol, STOP_LAST);
@@ -83,19 +106,9 @@ Killslot.reels = (function () {
     if (reducedMotion.matches) return false;
 
     const blur = (n) => `blur(calc(var(--u) * ${n}))`;
-    if (slide) {
+    if (slide && (symbol === '7' || symbol === 'BAR')) {
       reelEl(index).classList.add('is-sliding');
-      strip.animate(
-        [
-          { transform: shift(STOP_CELLS), filter: blur(0.35), easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)' },
-          { transform: shift(1.45), filter: blur(0.08), offset: 0.3, easing: 'linear' },      // ゆっくり滑る
-          { transform: shift(0.45), filter: blur(0), offset: 0.78, easing: 'cubic-bezier(0.6, 0, 1, 1)' }, // 吸い込まれる
-          { transform: shift(0), filter: blur(0), offset: SLIDE_LAND / SLIDE_MS },
-          { transform: shift(-0.07), filter: blur(0), offset: 0.95 },
-          { transform: shift(0), filter: blur(0) },
-        ],
-        { duration: SLIDE_MS }
-      );
+      strip.animate(slideFrames(symbol, blur), { duration: SLIDE_MS });
       return true;
     }
     strip.animate(

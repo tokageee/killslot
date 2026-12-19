@@ -6,7 +6,7 @@ window.Killslot = window.Killslot || {};
 Killslot.sound = (function () {
   const VOLUME = 0.45;        // 全体の音量
   const LANDING_S = 0.29;     // 絵柄が中央を通過するまで（reel.js の停止アニメーション。行き過ぎの頂点は約0.37秒だが、体感の着地は中央通過の約0.29秒）
-  const SLIDE_LAND_S = 1.0;   // リーチ滑りで絵柄が中央に来るまで（reel.js の SLIDE_LAND）
+  const SLIDE_LAND_S = 1.25;  // リーチ滑りで絵柄が中央に来るまで（reel.js の SLIDE_LAND）
   const CARD_S = 0.45;        // 成績通知書が出るまで（effects.js の CARD_DELAY_MS）
   const STAMP_S = CARD_S + 0.65; // スタンプが押されるまで（style.css の stamp-in）
 
@@ -166,8 +166,9 @@ Killslot.sound = (function () {
       if (groups.has('spin')) stopGroup('spin');
       stopCount = 3;
       noise('fx', now, { dur: 0.03, vol: 0.35, freq: 3200, q: 2 });
-      [392, 440, 523, 587, 659, 784, 880].forEach((freq, i) => {
-        tone('fx', now + 0.1 + i * 0.125, { freq, dur: 0.11, vol: 0.14 + i * 0.02, type: 'square', attack: 0.01 });
+      // 段々上がり、間隔はだんだん開く。最後は黙ってから「ドン」（777 でも落単でも同じ流れ）
+      [[392, 0.08], [440, 0.19], [523, 0.31], [587, 0.45], [659, 0.61], [784, 0.8], [880, 1.02]].forEach(([freq, at], i) => {
+        tone('fx', now + at, { freq, dur: 0.11, vol: 0.14 + i * 0.02, type: 'square', attack: 0.01 });
       });
       const land = now + SLIDE_LAND_S;
       tone('fx', land, { freq: 220, to: 40, dur: 0.4, vol: 0.85 });
