@@ -22,8 +22,8 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     // デモモードは1回限り：使ったらその場で解除して通常抽選に戻す
     const f = forced;
     forced = null;
-    if (f === '777') return { result: '777', symbols: ['7', '7', '7'] };
-    if (f === '77BAR') return { result: '77BAR', symbols: ['7', '7', 'BAR'] };
+    if (f === '777') return { result: '777', symbols: ['7', '7', '7'], demo: true };
+    if (f === '77BAR') return { result: '77BAR', symbols: ['7', '7', 'BAR'], demo: true };
     return Killslot.lottery.draw(config.weights);
   }
 
@@ -58,9 +58,12 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       if (stoppedCount() === 3) {
         clearTimers();
         const result = draw.result;
+        const demo = !!draw.demo;
         // 結果表示までの待ち（この間 state は 'spinning' のままレバーを受け付けない）
         timers.push(setTimeout(() => {
           state = 'result';
+          // 結果確定の記録（失敗してもゲームは止めない）
+          try { Killslot.stats && Killslot.stats.record(result, { demo }); } catch (e) { /* 無視 */ }
           view.showResult(result);
         }, config.resultDelayMs));
       }
