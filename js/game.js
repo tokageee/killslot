@@ -19,8 +19,11 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   }
 
   function makeDraw() {
-    if (forced === '777') return { result: '777', symbols: ['7', '7', '7'] };
-    if (forced === '77BAR') return { result: '77BAR', symbols: ['7', '7', 'BAR'] };
+    // デモモードは1回限り：使ったらその場で解除して通常抽選に戻す
+    const f = forced;
+    forced = null;
+    if (f === '777') return { result: '777', symbols: ['7', '7', '7'] };
+    if (f === '77BAR') return { result: '77BAR', symbols: ['7', '7', 'BAR'] };
     return Killslot.lottery.draw(config.weights);
   }
 
@@ -73,7 +76,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       view.reset();
     },
 
-    // デモモード：次回以降の抽選を固定する。同じ結果をもう一度指定すると解除
+    // デモモード：次の1回の抽選だけ固定する。使う前に同じ結果をもう一度指定すると解除
     setForced(result) {
       forced = forced === result ? null : result;
       console.log('[game] demo mode:', forced || 'off');
