@@ -2,10 +2,11 @@
 // 自動停止・結果表示の待ち時間・強制リセット・デモモード（結果の固定）に加え、
 // モード（一発勝負 'oneshot' / 遊戯 'play'）と、遊戯のメダル・設定・フルスペックの状態遷移を持つ。
 //
-// 遊戯の状態（getHud().state）：
-//   'normal'（通常）→ 'cz'（補講チャンス）→ 'bonus'（追試ボーナス）／'episode'（単位取得エピソードボーナス）
-//   → 'st'（単位ST／優等生／特待生／裏・特待生。種類は stTier）→ 'payout'（払い出し決定パート）
-//   → 'memory'（校舎回想）→ 'flame'（再履修の焔）→ 'graduation'（卒業エピソードボーナス）
+// 遊戯の状態（内部の phase。getHud().state は下の契約名に変換して返す）：
+//   'normal'（通常）→ 'cz'（補講チャンス：czReport / czPractice / czProfessor）→ 'bonus'（bonusRetest：追試ボーナス）
+//   ／'episode'（bonusEpisode：単位取得エピソードボーナス）→ 'st'（st / stHonor / stSpecial / stUra）
+//   → 'payout'（stAttack：払い出し決定パート）→ 'memory'（校舎回想）→ 'flame'（再履修の焔）
+//   → 'graduation'（bonusGraduation：卒業エピソードボーナス）
 window.Killslot = window.Killslot || {};
 
 Killslot.createGame = function createGame(view, config = Killslot.config) {
@@ -382,6 +383,20 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     draw = makeDraw();
   }
 
+  // getHud().state の契約名：内部の phase を、種類（czType・stTier）に応じた名前へ変換する
+  function contractState() {
+    switch (phase) {
+      case 'cz':
+        return { report: 'czReport', practice: 'czPractice', professor: 'czProfessor' }[czType] || 'czReport';
+      case 'bonus': return 'bonusRetest';
+      case 'episode': return 'bonusEpisode';
+      case 'payout': return 'stAttack';
+      case 'graduation': return 'bonusGraduation';
+      case 'st': return { honor: 'stHonor', special: 'stSpecial', ura: 'stUra' }[stTier] || 'st';
+      default: return phase; // normal / memory / flame
+    }
+  }
+
   const game = {
     get state() { return flow; },
     get mode() { return mode; },
@@ -435,7 +450,8 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       showHud();
     },
 
-    // 状態外の数値は 0、該当しない列挙値は null（undefined は返さない）
+    // 状態外の数値は 0、該当しない列挙値は null（undefined は返さない）。
+    // state は契約名で返す（内部の phase は変えず、出口で変換する）
     getHud() {
       const inNormal = phase === 'normal';
       const inCounting = phase === 'normal' || phase === 'cz';
@@ -448,7 +464,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         retestBonus,
         refills,
         debugSetting: setting,
-        state: phase,
+        state: contractState(),
         cycle: inNormal ? cycle : 0,
         cycleGame: inNormal ? cycleGame : 0,
         cyclePoint: inNormal ? cyclePoint : 0,
