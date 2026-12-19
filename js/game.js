@@ -14,6 +14,8 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   const cal = config.calibration;
   const MODES = ['oneshot', 'play'];
   const SMALL_ROLES = ['BOOK3', 'ATTEND3', 'RETEST3'];
+  const CHANCE_ROLES = SMALL_ROLES.concat(['COMPOSITE', 'ALLSTAR']); // 抽選テーブルに載る役（残りは MISS）
+  const cr = pc.chanceRoles;
 
   let flow = 'idle'; // 進行：'idle' | 'spinning' | 'result'（結果表示の待ち中も 'spinning' 扱いでレバー無視）
   let mode = MODES.includes(config.defaultMode) ? config.defaultMode : 'oneshot';
@@ -105,7 +107,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     const roles = rolesFor();
     const w = {};
     let sum = 0;
-    for (const k of SMALL_ROLES) { w[k] = roles[k]; sum += roles[k]; }
+    for (const k of CHANCE_ROLES) { w[k] = roles[k] || 0; sum += w[k]; }
     w.MISS = 1 - sum;
     return w;
   }
@@ -216,21 +218,36 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     event = 'czStart';
   }
 
+  // 周期到達：周期抽選に成功すれば初当り。失敗なら次の周期へ
+  function cycleReached() {
+    if (chance(cycleSuccessRate(), 'cycleLottery')) { startHit(); return; }
+    cycle++;
+    cycleGame = 0;
+    cyclePoint = 0;
+    cyclePointMax = drawPointMax();
+  }
+
   function settleNormal(result) {
     gamesSinceSt++;
     cycleGame++;
     if (result === '777') { startHit({ kind: 'bonus', stCertain: true }); return; }
+    if (result === 'ALLSTAR') { startHit({ kind: 'bonus', stCertain: true }); return; } // 追試ボーナス＋単位ST確定
+    let ptReached = false;
     if (result === 'BOOK3') { bookPt = Math.min(pc.cz.threshold, bookPt + 1); tryCzEntry(); }
     else if (result === 'ATTEND3') { attendPt = Math.min(pc.cz.threshold, attendPt + 1); tryCzEntry(); }
-    else if (result === 'RETEST3') {
+    else if (result === 'COMPOSITE') {
+      bookPt = Math.min(pc.cz.threshold, bookPt + cr.composite.czPoint);
+      attendPt = Math.min(pc.cz.threshold, attendPt + cr.composite.czPoint);
+      tryCzEntry();
+      if (phase === 'normal') { cyclePoint += cr.composite.cyclePoint; ptReached = cyclePoint >= cyclePointMax; }
+    } else if (result === 'RETEST3') {
       cyclePoint += weighted(pc.cycle.pointGain, 'cyclePointGain');
-      if (cyclePoint >= cyclePointMax) {
-        if (chance(cycleSuccessRate(), 'cycleLottery')) { startHit(); return; }
-        cycle++;
-        cycleGame = 0;
-        cyclePoint = 0;
-        cyclePointMax = drawPointMax();
-      }
+      ptReached = cyclePoint >= cyclePointMax;
+    }
+    if (phase === 'normal') {
+      // pt到達。1・2周期目は、そのうえでG数に届いても到達（3周期目以降はpt到達のみ）
+      const gameLimit = pc.cycle.gameReach[cycle - 1];
+      if (ptReached || (gameLimit && cycleGame >= gameLimit)) cycleReached();
     }
     if (phase === 'normal' && gamesSinceSt >= ceilingGamesLimit()) {
       startHit({ stCertain: pc.ceiling.stCertain !== false }); // 天井（ST濃厚にするかは config.play.ceiling.stCertain）
@@ -245,7 +262,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
 
   function settleBonus(result) {
     const b = pc.bonus;
-    bonusPoint += Math.max(b.points[result] || 0, b.minPoint || 0); // 毎G必ず増える
+    bonusPoint += result === 'COMPOSITE' ? cr.composite.bonusPoint : Math.max(b.points[result] || 0, b.minPoint || 0); // 毎G必ず増える
     if (chance(b.bigPt.rate, 'bonusBigPt')) bonusPoint += b.bigPt.pt;
     bonusLeft--;
     if (bonusLeft > 0) return;
@@ -287,13 +304,19 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   }
 
   function settleSt(result) {
-    let win = result === '777';
+    let win = result === '777' || result === 'ALLSTAR';
+    if (result === 'ALLSTAR' && stTier !== 'ura' && chance(cr.allstar.stUpgradeRate, 'allstarUpgrade')) {
+      // 格上げ：単位ST・優等生 → 特待生以上（裏もあり）／特待生 → 裏
+      stTier = stTier === 'special' ? 'ura' : pickSpecialTier(1, 'allstarTier');
+    }
     if (!win) {
+      const mult = result === 'COMPOSITE' ? cr.composite.stRateMult : 1; // 複合目はボーナス抽選率が2倍
       if (stTier === 'normal') {
         const n = pc.st.normal;
-        win = (isRole(result) && chance(n.chanceWin, 'stChance')) || chance(n.baseRate, 'stBase');
+        win = (isRole(result) && chance(n.chanceWin, 'stChance')) ||
+          (result === 'COMPOSITE' && chance(clamp01(n.chanceWin * mult), 'stChance')) || chance(n.baseRate, 'stBase');
       } else {
-        win = chance(stWinRate(stTier), 'stWin');
+        win = chance(clamp01(stWinRate(stTier) * mult), 'stWin');
       }
     }
     if (win) {
@@ -327,7 +350,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
 
   function settleMemory(result) {
     const m = pc.memory;
-    memoryPoint += m.points[result] || 0;
+    memoryPoint += result === 'COMPOSITE' ? cr.composite.memoryPoint : (m.points[result] || 0);
     memoryLeft--;
     const stage = Math.min(m.maxStage, Math.floor(memoryPoint / m.stagePoints));
     if (stage > memoryStage) { memoryStage = stage; event = 'memoryEpisode'; }
@@ -341,8 +364,10 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   function settleFlame(result) {
     flameLeft--;
     const mult = memoryStage >= pc.memory.maxStage ? pc.memory.uraMultiplier : 1;
-    if (isRole(result) && chance(pc.flame.freezeRate, 'freeze')) {
-      enterSt(pickSpecialTier(mult), 'freeze'); // フリーズ＝成功
+    const allstar = result === 'ALLSTAR';
+    const freeze = allstar || (result === 'COMPOSITE' ? chance(cr.composite.freezeRate, 'freeze') : (isRole(result) && chance(pc.flame.freezeRate, 'freeze')));
+    if (freeze) {
+      enterSt(pickSpecialTier(allstar ? mult * cr.allstar.flameUraMult : mult), 'freeze'); // フリーズ＝成功（オールスター目は確定・裏抽選アップ）
     } else if (flameLeft <= 0) {
       // 4段階は焔濃厚。それ以外の失敗は優等生ST
       if (memoryStage >= pc.memory.maxStage) enterSt(pickSpecialTier(mult));

@@ -19,19 +19,35 @@ Killslot.config = {
     startMedals: 100,   // 最初のメダル枚数
     bet: 3,             // 1回のレバーで引く枚数（RETEST3 の次回はリプレイで引かない）
     refillMedals: 100,  // メダルが bet 未満のときの補充枚数
-    payouts: { '777': 30, BOOK3: 9, ATTEND3: 6 }, // 小役の配当枚数（デモの777含む。77BAR・MISS・RETEST3 はなし）
+    payouts: { '777': 30, BOOK3: 9, ATTEND3: 6, ALLSTAR: 30 }, // 小役の配当枚数（デモの777含む。77BAR・MISS・RETEST3・COMPOSITE はなし）
 
     // 小役（チャンス目）の成立確率。残りは MISS。77BAR・777 は自然には出ない（デモ P/F 用）
     roles: {
-      normal: { BOOK3: 1 / 38.9, ATTEND3: 1 / 38.9, RETEST3: 1 / 77.7 }, // 通常・CZ・ボーナス・回想など
-      st: { BOOK3: 0.4 / 9.9, ATTEND3: 0.4 / 9.9, RETEST3: 0.2 / 9.9 },   // ST中：合計 約1/9.9
-      flame: { BOOK3: 0.4 / 3, ATTEND3: 0.4 / 3, RETEST3: 0.2 / 3 },     // 再履修の焔：合計 1/3
+      normal: { BOOK3: 1 / 38.9, ATTEND3: 1 / 38.9, RETEST3: 1 / 77.7, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281 }, // 通常・CZ・ボーナス・回想など
+      st: { BOOK3: 0.4 / 9.9, ATTEND3: 0.4 / 9.9, RETEST3: 0.2 / 9.9, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281 },   // ST中：BOOK3+ATTEND3+RETEST3 で約1/9.9
+      flame: { BOOK3: 0.4 / 3, ATTEND3: 0.4 / 3, RETEST3: 0.2 / 3, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281 },     // 再履修の焔：BOOK3+ATTEND3+RETEST3 で1/3
+    },
+
+    // 複合目（COMPOSITE：表示「全科目チャンス」）・オールスター目（ALLSTAR：表示「全単位取得」）の効果
+    chanceRoles: {
+      composite: {
+        czPoint: 1,        // BOOK3・ATTEND3 のCZポイントを両方この分だけ加算（CZ突入抽選も行う）
+        cyclePoint: 2,     // 通常時の周期pt
+        bonusPoint: 300,   // 追試ボーナス中の加算pt
+        memoryPoint: 50,   // 校舎回想中の加算pt
+        stRateMult: 2,     // ST中のボーナス抽選率（通常チャンス目に対する倍率）
+        freezeRate: 0.9,   // 再履修の焔中のフリーズ率
+      },
+      allstar: {
+        stUpgradeRate: 0.5, // 単位ST・優等生ST中：特待生ST以上へ格上げする確率（特待生ST中は裏への格上げ）
+        flameUraMult: 2,    // 再履修の焔中（フリーズ確定）の裏・特待生の抽選率の倍率
+      },
     },
 
     // 設定差（添字は 設定1〜6）
     settings: {
       cycleCorr: [-5, -2, 0, 4, 7, 10],                 // 周期抽選・CZ突入への加算（%pt）
-      bonusStRate: [0.17, 0.17, 0.17, 0.18, 0.19, 0.20], // 追試ボーナス終了時のST期待度
+      bonusStRate: [0.14, 0.13, 0.14, 0.13, 0.155, 0.15], // 追試ボーナス終了時のST期待度
       uraRate: [0.062, 0.062, 0.066, 0.109, 0.25, 0.332], // 特待生系の振り分けで「裏・特待生」になる確率
     },
     settingKey: 'killslot:setting:v1', // sessionStorage のキー（同じタブのリロード中は設定を維持）
@@ -40,6 +56,7 @@ Killslot.config = {
     cycle: {
       successRate: [38, 38, 22, 38, 60, 100], // 1〜6周期の周期抽選成功率（%）。最終周期は100
       pointGain: [[1, 88], [2, 10], [3, 2]],  // RETEST3 で増えるpt（pt, 重み）
+      gameReach: [150, 300], // 1周期目・2周期目は、この G 数を回したら規定ptに届かなくても周期到達（3周期目以降はpt到達のみ）
       pointMax: [[2, 20], [4, 20], [6, 20], [8, 20], [10, 10], [12, 5], [14, 5]], // 規定pt（pt, 重み）
     },
     ceiling: { games: 996, cycles: 6, shortGames: 596, shortCycles: 4, stCertain: false }, // 通常時の天井と、ST終了後の短縮。stCertain：天井の初当りをST濃厚にするか
@@ -115,9 +132,9 @@ Killslot.config = {
   // 校正用（#35 ではこの2係数だけを調整する。添字は 設定1〜6）
   calibration: {
     // 周期抽選・CZ成功率に掛ける（天井の100%は変えない）。通常時のボーナス初当りを公開値に合わせた値
-    bonusRateScale: [0.801, 0.906, 0.909, 1.161, 1.293, 1.382],
+    bonusRateScale: [0.509, 0.568, 0.58, 0.74, 0.826, 0.857],
     // すべての払い出し枚数に掛ける（端数は繰り越し）。補給メダルを除いた機械割を公開値に合わせた値
-    payoutScale: [1.56, 1.516, 1.545, 1.472, 1.39, 1.348],
+    payoutScale: [1.472, 1.465, 1.471, 1.419, 1.331, 1.288],
   },
 
   // 待ち時間（ミリ秒）
