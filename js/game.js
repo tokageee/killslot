@@ -68,6 +68,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   let stLeft, stTier, payoutAmount, payoutPaid;
   let memoryLeft, memoryPoint, memoryStage, flameLeft;
   let event; // 結果確定時に設定し、次のレバー操作で null に戻す
+  let debugging = false; // debugSetState 後は true。以降のゲームはすべて demo 扱い（統計に記録しない）
 
   function stoppedCount() {
     return stopped.filter(Boolean).length;
@@ -390,6 +391,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     // 回転中は無視。切替時は待機に戻す（遊戯の状態は保持）
     setMode(next) {
       if (!MODES.includes(next) || flow === 'spinning') return false;
+      debugging = false; // 通常プレイ開始でデバッグ中を解除
       clearTimers();
       draw = null;
       stopped = [false, false, false];
@@ -413,6 +415,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
 
     // 遊戯モード全体を初期化する（設定は変えない。キー割当なし）
     resetPlay() {
+      debugging = false;
       medals = pc.startMedals;
       games = 0;
       refills = 0;
@@ -472,6 +475,76 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       };
     },
 
+    // デバッグ用：遊戯モードの状態へ直接ジャンプする。回転中・結果待ち中は強制リセット（タイマー停止）してから遷移する。
+    // 以降のゲームはすべて demo 扱いで統計に記録しない。resetPlay() か setMode()（通常プレイ開始）で解除。
+    // state: 'normal'|'cz'|'bonus'|'episode'|'st'|'payout'|'memory'|'flame'|'graduation'
+    // opts: { czType, points, tier('normal'|'honor'|'special'|'ura'), stage(0〜4), amount(払い出し枚数), stLeft }
+    debugSetState(state, opts) {
+      const o = opts || {};
+      const STATES = ['normal', 'cz', 'bonus', 'episode', 'st', 'payout', 'memory', 'flame', 'graduation'];
+      if (!STATES.includes(state)) return false;
+      // 回転中・結果待ち中でも、強制リセットしてから遷移する
+      clearTimers();
+      draw = null;
+      stopped = [false, false, false];
+      forced = null;
+      flow = 'idle';
+      mode = 'play';
+      debugging = true;
+      retestBonus = false;
+      view.reset();
+
+      resetNormalCounters();
+      event = null;
+      phase = state;
+      switch (state) {
+        case 'cz': {
+          czType = ['report', 'practice', 'professor'].includes(o.czType) ? o.czType : 'report';
+          czLeft = pc.cz.games;
+          czQ = 1 - Math.pow(1 - clamp01(pc.cz.rates[czType] * cal.bonusRateScale[si()]), 1 / pc.cz.games);
+          break;
+        }
+        case 'bonus':
+          bonusLeft = pc.bonus.games;
+          bonusPoint = Number(o.points) || 0;
+          bonusStCertain = false;
+          break;
+        case 'episode':
+        case 'graduation': {
+          const c = state === 'episode' ? pc.episode : pc.graduation;
+          bonusLeft = c.games;
+          episodePaid = 0;
+          episodeUnit = c.payout / c.games;
+          break;
+        }
+        case 'st':
+        case 'payout':
+          stTier = ['normal', 'honor', 'special', 'ura'].includes(o.tier) ? o.tier : 'normal';
+          stLeft = Number(o.stLeft) > 0 ? Math.floor(o.stLeft) : pc.st.games;
+          if (state === 'payout') {
+            bonusLeft = pc.st.payoutGames;
+            payoutAmount = Number(o.amount) > 0 ? Number(o.amount) : pc.st.payoutValues[0][0];
+            payoutPaid = 0;
+          }
+          break;
+        case 'memory':
+          memoryLeft = pc.memory.games;
+          memoryPoint = 0;
+          memoryStage = 0;
+          break;
+        case 'flame':
+          memoryStage = Math.max(0, Math.min(pc.memory.maxStage, Math.floor(Number(o.stage) || 0)));
+          flameLeft = pc.flame.baseGames + pc.memory.flameExtra[memoryStage];
+          break;
+        default:
+          break;
+      }
+      showHud();
+      return true;
+    },
+
+    get debugging() { return debugging; },
+
     // 画面なし・待ち時間なしで1ゲーム進める（スペック校正用・テスト用）。戻り値は結果
     simulateSpin() {
       beginSpin();
@@ -515,7 +588,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       if (stoppedCount() === 3) {
         clearTimers();
         const result = draw.result;
-        const demo = !!draw.demo;
+        const demo = !!draw.demo || debugging;
         const small = mode === 'play' && result !== '777' && result !== '77BAR';
         const delay = small ? config.resultDelayMs.small : config.resultDelayMs.default;
         // 結果表示までの待ち（この間 flow は 'spinning' のままレバーを受け付けない）
