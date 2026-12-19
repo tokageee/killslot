@@ -16,6 +16,7 @@ Killslot.sound = (function () {
   let loops = {};             // 作った繰り返し音のバッファ
   let muted = false;
   let stopCount = 0;
+  let bgmLevel = 0;           // 鳴らしている BGM の層の数（0 は無し）
   const groups = new Map();   // 'fx' | 'spin' | 'reach' | 'result' → { out, sources }
 
   // AudioContext は最初の操作で作る。使えなければ null
@@ -140,7 +141,7 @@ Killslot.sound = (function () {
   const SOUNDS = {
     // レバー「ガチャッ」＋回っている間の刻み音
     spin(now) {
-      stopAll();
+      stopAll();   // BGM は止めない
       stopCount = 0;
       noise('fx', now, { dur: 0.07, vol: 0.5, freq: 1800 });
       noise('fx', now + 0.09, { dur: 0.1, vol: 0.6, freq: 700 });
@@ -335,6 +336,7 @@ Killslot.sound = (function () {
     // 止まる音：低い一撃のあと静かになる
     freeze(now) {
       stopForResult();
+      duckBgm(now, 2.2);
       tone('result', now, { freq: 90, to: 24, dur: 1.2, vol: 0.9 });
       noise('result', now, { dur: 0.25, vol: 0.4, freq: 250, filter: 'lowpass' });
       tone('result', now + 1.4, { freq: 1760, dur: 0.5, vol: 0.15 });
@@ -351,8 +353,67 @@ Killslot.sound = (function () {
     ['spin', 'reach', 'result'].forEach((name) => stopGroup(name));
   }
 
+  // 効果音を全部止める。BGM は状態に合わせて bgm() が切り替える
   function stopAll() {
-    Array.from(groups.keys()).forEach((name) => stopGroup(name));
+    Array.from(groups.keys()).filter((name) => name !== 'bgm').forEach((name) => stopGroup(name));
+  }
+
+  // ST の BGM。1小節ぶん（8分音符×8）の波形を層ごとに作って重ねる。旋律はこのゲーム用
+  const STEP = 0.24;
+  const BGM_LAYERS = [
+    // 1: 低音
+    { notes: [110, 110, 165, 110, 131, 131, 196, 147], every: 1, decay: 0.09, vol: 0.11 },
+    // 2: 分散和音
+    { notes: [440, 523, 659, 523, 523, 659, 784, 587], every: 1, decay: 0.05, vol: 0.05 },
+    // 3: 高い旋律（4分音符）
+    { notes: [1319, 0, 1175, 0, 1568, 0, 1760, 0], every: 1, decay: 0.16, vol: 0.045 },
+    // 4: 刻み（16分音符）
+    { notes: [2637, 3136, 2637, 3520, 2637, 3136, 2637, 4186], every: 0.5, decay: 0.012, vol: 0.05 },
+  ];
+
+  function bgmBuffer(i) {
+    const key = `bgm${i}`;
+    if (!loops[key]) {
+      const layer = BGM_LAYERS[i];
+      const step = STEP * layer.every;
+      const count = Math.round(1 / layer.every) * layer.notes.length;
+      const buf = ctx.createBuffer(1, Math.round(ctx.sampleRate * STEP * 8), ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let n = 0; n < count; n++) {
+        const freq = layer.notes[n % layer.notes.length];
+        if (!freq) continue;
+        const start = Math.round(ctx.sampleRate * n * step);
+        const end = Math.min(data.length, start + Math.round(ctx.sampleRate * step));
+        for (let j = start; j < end; j++) data[j] += pulse((j - start) / ctx.sampleRate, 0, freq, layer.decay, layer.vol);
+      }
+      loops[key] = buf;
+    }
+    return loops[key];
+  }
+
+  function setBgm(level) {
+    if (level === bgmLevel) return;
+    if (ctx) stopGroup('bgm');
+    bgmLevel = 0;
+    if (!level || !context()) return; // まだ鳴らせなければ、次の呼び出しでやり直す
+    bgmLevel = level;
+    const at = ctx.currentTime + 0.1;
+    for (let i = 0; i < Math.min(level, BGM_LAYERS.length); i++) {
+      const src = ctx.createBufferSource();
+      src.buffer = bgmBuffer(i);
+      src.loop = true;
+      const gain = ctx.createGain();
+      src.connect(gain);
+      launch('bgm', src, gain, at);
+    }
+  }
+
+  // BGM を seconds 秒だけ黙らせる（フリーズ用）
+  function duckBgm(now, seconds) {
+    const g = groups.get('bgm');
+    if (!g) return;
+    g.out.gain.setTargetAtTime(0, now, 0.02);
+    g.out.gain.setTargetAtTime(1, now + seconds, 0.2);
   }
 
   function setMuted(value) {
@@ -380,11 +441,22 @@ Killslot.sound = (function () {
   });
   window.addEventListener('pointerdown', () => safely(context));
 
+  // 告知の前兆：2音のチャイム（このゲーム用の音）。結果音に止められないよう別の組にする
+  SOUNDS.omen = function omen(now) {
+    stopGroup('omen');
+    tone('omen', now, { freq: 932, dur: 0.55, vol: 0.24, type: 'triangle' });
+    tone('omen', now + 0.42, { freq: 740, dur: 0.7, vol: 0.24, type: 'triangle' });
+  };
+
   return {
-    play(name) {
+    // delay: 秒だけ後ろにずらして鳴らす
+    play(name, delay) {
       safely(() => {
-        if (SOUNDS[name] && context()) SOUNDS[name](ctx.currentTime);
+        if (SOUNDS[name] && context()) SOUNDS[name](ctx.currentTime + (delay || 0));
       });
+    },
+    bgm(level) {
+      safely(() => setBgm(level));
     },
     stopAll() {
       safely(() => {

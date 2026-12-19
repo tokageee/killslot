@@ -125,6 +125,22 @@ Killslot.createView = function createView() {
     el.className = diff > 0 ? 'is-up' : 'is-down';
   }
 
+  // 上位STほど BGM の層が増える（1:単位ST 〜 4:裏・特待生ST）
+  const BGM_LEVELS = { st: 1, kakusei: 1, stHonor: 2, stSpecial: 3, stUra: 4 };
+  const TIER_LEVELS = { normal: 1, honor: 2, special: 3, ura: 4 };
+
+  // 示唆の演出（色・焔の数字・BGM・桜）。hint / flameInfo / nextHint が無い hud では何も足さない
+  function renderAmbient(hud) {
+    const play = shownMode === 'play';
+    const hint = play && shownPlay === 'normal' && Number.isFinite(hud.hint) ? Math.min(3, Math.max(0, hud.hint)) : 0;
+    [1, 2, 3].forEach((n) => document.body.classList.toggle(`hint-${n}`, hint === n));
+    effects.setFlame(play && shownPlay === 'flame' ? hud.flameInfo : null);
+    effects.setSakura(play && hud.nextHint === 'sakura');
+    let level = 0;
+    if (play) level = BGM_LEVELS[shownPlay] || (shownPlay === 'stAttack' && TIER_LEVELS[hud.stTier]) || 0;
+    sound.bgm(level);
+  }
+
   // 設定は ?debug のときだけ出す（通常画面には値も書き込まない）
   function renderSetting(hud) {
     const el = $('hud-setting');
@@ -143,7 +159,10 @@ Killslot.createView = function createView() {
     if (key === handledEvent) return;
     handledEvent = key;
     const name = effects.event(hud.event, hud, STATES[playStateOf(hud)][0], from);
-    if (name) sound.play(name);
+    if (!name) return;
+    const omen = effects.omenSeconds(hud.event); // 告知の前兆があるときは、そのぶん遅らせて鳴らす
+    if (omen) sound.play('omen');
+    sound.play(name, omen);
   }
 
   // syncRetest: 再試験チャンスの札を hud.retestBonus に合わせるか。
@@ -154,6 +173,7 @@ Killslot.createView = function createView() {
     applyMode(hud.mode);
     if (shownMode === 'play') renderHud(hud);
     renderSetting(hud);
+    renderAmbient(hud);
     // ST残り3G以下（覚醒）は「3→2→1」を液晶に出す
     // 上位STは表示キーが 'kakusei' にならないので、stPhase で判定する（stPhase は ST 中だけ入る）
     const counting = shownMode === 'play' && hud.stPhase === 'kakusei' && hud.stLeft >= 1 && hud.stLeft <= 3;
@@ -353,6 +373,15 @@ Killslot.createView = function createView() {
     };
     Object.keys(STATES).forEach((key) => add(`HUD ${STATES[key][0]}`, Object.assign({}, sample, stateOf(key)),
       (game) => (key === 'kakusei' ? game.debugSetState('st', { stPhase: 'kakusei' }) : game.debugSetState(key))));
+    // 示唆の確認：通常の周期ポイントを進めて hint を作る（旧 game はサンプル表示）
+    [[1, 50], [2, 80], [3, 99]].forEach(([hint, cyclePoint]) => {
+      add(`HUD hint${hint}`, Object.assign({}, sample, { hint }),
+        (game) => game.debugSetState('normal', { cyclePoint, cyclePointMax: 100 }));
+    });
+    add('HUD 桜', Object.assign({}, sample, { nextHint: 'sakura' }),
+      (game) => game.debugSetState('normal', { nextHint: 'sakura' }));
+    add('HUD 焔 最終G', Object.assign({}, sample, stateOf('flame'), { flameLeft: 1,
+      flameInfo: { chanceRate: 1 / 3, freezeRate: 0.25, finalGame: true, left: 1 } }));
     add('HUD 一発勝負', Object.assign({}, sample, { mode: 'oneshot' }));
     add('HUD 旧形式', { mode: 'play', medals: 100, state: 'normal', cycle: 2, cycleGame: 7, event: null });
     Object.keys(eventState).forEach((name) => {
