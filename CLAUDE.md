@@ -17,7 +17,7 @@
 ## 守ること
 
 - フレームワーク・ビルドツールは入れない。`index.html` をダブルクリックで開いても動くこと（普通の `<script>` で読み込む）
-- `index.html` の script 読み込み順：config → sound → reel → effects → view → mock-view → lottery → game → input → main
+- `index.html` の script 読み込み順：config → sound → reel → effects → view → mock-view → lottery → stats → game → input → main
 - 確率・キー・待ち時間などの数値は `js/config.js` だけで変える
 - 絵柄は文字列 `'7'` と `'BAR'`、結果は `'777'`（単位取得）と `'77BAR'`（落単）
 
@@ -63,7 +63,7 @@ UIは状態を受け取って表示するだけにし、ロジック側の形を
 ## 統合の締切
 
 - 12/19 夕食前：全員いったんマージする。
-- 12/20 13:30ごろ：新機能は止めて、統合と発表準備だけにする（15:00発表）。
+- 12/20 は展示のみ（発表なし）。13:30ごろに新機能を止め、展示開始前に main で通し確認する。
 
 ## コンフリクトが起きたら
 
