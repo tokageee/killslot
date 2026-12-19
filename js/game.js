@@ -205,10 +205,10 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   function tryCzEntry() {
     const th = pc.cz.threshold;
     if (bookPt < th && attendPt < th) return;
-    const p = clamp01(pc.cz.entryRate + pc.settings.cycleCorr[si()] / 100);
+    const p = clamp01(pc.cz.entryRate + pc.settings.cycleCorr[si()] / 100); // 校正係数は掛けない
     if (!chance(p, 'czEntry')) return; // 外れたら次の BOOK3 / ATTEND3 で再抽選
     czType = bookPt >= th && attendPt >= th ? 'professor' : (bookPt >= th ? 'report' : 'practice');
-    const rate = clamp01(pc.cz.rates[czType] * cal.bonusRateScale[si()]);
+    const rate = clamp01(pc.cz.rates[czType]);
     czQ = 1 - Math.pow(1 - rate, 1 / pc.cz.games); // CZ 全体で成功率 rate になるよう各Gに割る
     czLeft = pc.cz.games;
     bookPt = 0;
@@ -619,7 +619,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         case 'cz': {
           czType = ['report', 'practice', 'professor'].includes(czTypeOpt) ? czTypeOpt : 'report';
           czLeft = pc.cz.games;
-          czQ = 1 - Math.pow(1 - clamp01(pc.cz.rates[czType] * cal.bonusRateScale[si()]), 1 / pc.cz.games);
+          czQ = 1 - Math.pow(1 - clamp01(pc.cz.rates[czType]), 1 / pc.cz.games);
           break;
         }
         case 'bonus':
