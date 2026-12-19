@@ -52,6 +52,12 @@ Killslot.config = {
       rates: { report: 0.36, practice: 0.46, professor: 0.78 }, // 成功率（全設定共通）
     },
 
+    // 演出用ヒント（表示専用。抽選・配当・状態遷移には影響しない）
+    hint: {
+      levels: [0.4, 0.7, 1.0], // 進捗率がこれ未満なら 0 / 1 / 2、以上（または到達間近）なら 3
+      sakuraMaxPoint: 4,       // ST終了時、次の周期の規定ptがこれ以下なら nextHint = 'sakura'
+    },
+
     // 初当りの振り分け（追試ボーナス : 単位取得エピソードボーナス = 1:1）
     hit: { bonus: 0.5, episode: 0.5 },
 
@@ -60,6 +66,7 @@ Killslot.config = {
       games: 20,
       points: { '777': 100, BOOK3: 100, ATTEND3: 50, RETEST3: 150, MISS: 10, '77BAR': 0 }, // 1Gごとの加算pt
       bigPt: { rate: 0.004, pt: 10000 }, // 1Gごとに稀に大量加算
+      minPoint: 10,        // 1Gごとの最低保証pt（どの役でも毎G必ず増える）
       stCertainPt: 10000, // これ以上でST濃厚
       uraCertainPt: 20000, // これ以上で裏・特待生ST濃厚
     },
