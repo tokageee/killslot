@@ -31,9 +31,9 @@ Killslot.stats = (function () {
 
   return {
     // 結果確定時に game.js から呼ぶ。demo は P/F のデモモード由来。
-    record(result, { demo = false } = {}) {
+    record(result, { demo = false, mode = 'oneshot' } = {}) {
       try {
-        const entry = { result, at: new Date().toISOString() };
+        const entry = { result, mode, at: new Date().toISOString() };
         if (demo) entry.demo = true;
         const list = load();
         list.push(entry);
@@ -44,21 +44,32 @@ Killslot.stats = (function () {
     },
 
     // ローカルの今日の集計。デモは既定で除外、{includeDemo:true} で含める。
-    today({ includeDemo = false } = {}) {
+    // {mode:'oneshot'|'play'} でモード別に絞れる（mode のない古い記録は一発勝負扱い）。
+    // pass は 777 のみ、fail は 77BAR のみ。小役・MISS は plays に入り pass/fail には入らない。
+    today({ includeDemo = false, mode } = {}) {
       const now = new Date();
       let plays = 0;
       let pass = 0;
       let fail = 0;
+      let book = 0;
+      let attend = 0;
+      let retest = 0;
+      let miss = 0;
       for (const p of load()) {
         if (!p || (p.demo && !includeDemo)) continue;
+        if (mode && (p.mode || 'oneshot') !== mode) continue;
         const at = new Date(p.at);
         if (isNaN(at) || !sameLocalDay(at, now)) continue;
         if (p.result === '777') pass++;
         else if (p.result === '77BAR') fail++;
+        else if (p.result === 'BOOK3') book++;
+        else if (p.result === 'ATTEND3') attend++;
+        else if (p.result === 'RETEST3') retest++;
+        else if (p.result === 'MISS') miss++;
         else continue;
         plays++;
       }
-      return { plays, pass, fail, passRate: plays ? pass / plays : 0 };
+      return { plays, pass, fail, passRate: plays ? pass / plays : 0, book, attend, retest, miss };
     },
 
     // リセット用（キー入力には割り当てない）
