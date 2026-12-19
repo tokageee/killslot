@@ -477,12 +477,42 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
 
     // デバッグ用：遊戯モードの状態へ直接ジャンプする。回転中・結果待ち中は強制リセット（タイマー停止）してから遷移する。
     // 以降のゲームはすべて demo 扱いで統計に記録しない。resetPlay() か setMode()（通常プレイ開始）で解除。
-    // state: 'normal'|'cz'|'bonus'|'episode'|'st'|'payout'|'memory'|'flame'|'graduation'
-    // opts: { czType, points, tier('normal'|'honor'|'special'|'ura'), stage(0〜4), amount(払い出し枚数), stLeft }
-    debugSetState(state, opts) {
+    //
+    // state（契約名）：normal / czReport / czPractice / czProfessor / bonusRetest / bonusEpisode /
+    //   st / stAttack / memory / flame / stHonor / stSpecial / stUra / bonusGraduation
+    //   （短い名前 cz / bonus / episode / payout / graduation もエイリアスとして使える）
+    // opts：{ stPhase:'kakusei'（ST系で残り3G）, czType, points, tier, stage(0〜4), amount, stLeft }
+    //   初期値：ST・上位ST 25G／追試ボーナス 20G／CZ 3G／校舎回想 70G／焔 3G／払い出し決定 4G／エピソード払い出し 0（上限150）
+    debugSetState(stateName, opts) {
       const o = opts || {};
-      const STATES = ['normal', 'cz', 'bonus', 'episode', 'st', 'payout', 'memory', 'flame', 'graduation'];
-      if (!STATES.includes(state)) return false;
+      const ALIAS = {
+        normal: ['normal'],
+        czReport: ['cz', { czType: 'report' }],
+        czPractice: ['cz', { czType: 'practice' }],
+        czProfessor: ['cz', { czType: 'professor' }],
+        bonusRetest: ['bonus'],
+        bonusEpisode: ['episode'],
+        st: ['st', { tier: 'normal' }],
+        stAttack: ['payout'], // tier は opts.tier（省略で normal）
+        memory: ['memory'],
+        flame: ['flame'],
+        stHonor: ['st', { tier: 'honor' }],
+        stSpecial: ['st', { tier: 'special' }],
+        stUra: ['st', { tier: 'ura' }],
+        bonusGraduation: ['graduation'],
+        // 短い名前（エイリアス）
+        cz: ['cz'],
+        bonus: ['bonus'],
+        episode: ['episode'],
+        payout: ['payout'],
+        graduation: ['graduation'],
+      };
+      if (!Object.prototype.hasOwnProperty.call(ALIAS, stateName)) return false;
+      const state = ALIAS[stateName][0];
+      const fixed = ALIAS[stateName][1] || {};
+      // 名前が決めるもの（czType・tier）は名前を優先し、決めないものだけ opts を使う
+      const czTypeOpt = fixed.czType || o.czType;
+      const tierOpt = fixed.tier || o.tier;
       // 回転中・結果待ち中でも、強制リセットしてから遷移する
       clearTimers();
       draw = null;
@@ -499,7 +529,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       phase = state;
       switch (state) {
         case 'cz': {
-          czType = ['report', 'practice', 'professor'].includes(o.czType) ? o.czType : 'report';
+          czType = ['report', 'practice', 'professor'].includes(czTypeOpt) ? czTypeOpt : 'report';
           czLeft = pc.cz.games;
           czQ = 1 - Math.pow(1 - clamp01(pc.cz.rates[czType] * cal.bonusRateScale[si()]), 1 / pc.cz.games);
           break;
@@ -519,8 +549,9 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         }
         case 'st':
         case 'payout':
-          stTier = ['normal', 'honor', 'special', 'ura'].includes(o.tier) ? o.tier : 'normal';
+          stTier = ['normal', 'honor', 'special', 'ura'].includes(tierOpt) ? tierOpt : 'normal';
           stLeft = Number(o.stLeft) > 0 ? Math.floor(o.stLeft) : pc.st.games;
+          if (state === 'st' && o.stPhase === 'kakusei' && !(Number(o.stLeft) > 0)) stLeft = pc.st.kakuseiGames; // 覚醒（残り3G）
           if (state === 'payout') {
             bonusLeft = pc.st.payoutGames;
             payoutAmount = Number(o.amount) > 0 ? Number(o.amount) : pc.st.payoutValues[0][0];
