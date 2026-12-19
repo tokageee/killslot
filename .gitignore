@@ -16,3 +16,8 @@ dist/
 # Local env
 .env
 .env.*
+!.env.example
+
+# Logs / local settings
+*.log
+.claude/settings.local.json

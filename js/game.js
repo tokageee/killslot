@@ -1,26 +1,47 @@
 // 【担当 A】待機 → 回転中 → リーチ → 結果 の状態を管理し、view の関数を呼ぶ。
-// 今は最小の仮実装。ステップ 2 で連打対策や演出の待ち時間を足す。
+// 自動停止・結果表示の待ち時間・強制リセット・デモモード（結果の固定）を持つ。
 window.Killslot = window.Killslot || {};
 
-Killslot.createGame = function createGame(view) {
-  let state = 'idle'; // 'idle' | 'spinning' | 'result'
+Killslot.createGame = function createGame(view, config = Killslot.config) {
+  let state = 'idle'; // 'idle' | 'spinning' | 'result'（結果表示の待ち中も 'spinning' 扱いでレバー無視）
   let draw = null;
   let stopped = [false, false, false];
+  let timers = [];
+  let forced = null; // デモモード：null | '777' | '77BAR'
 
   function stoppedCount() {
     return stopped.filter(Boolean).length;
   }
 
-  return {
+  function clearTimers() {
+    timers.forEach(clearTimeout);
+    timers = [];
+  }
+
+  function makeDraw() {
+    // デモモードは1回限り：使ったらその場で解除して通常抽選に戻す
+    const f = forced;
+    forced = null;
+    if (f === '777') return { result: '777', symbols: ['7', '7', '7'] };
+    if (f === '77BAR') return { result: '77BAR', symbols: ['7', '7', 'BAR'] };
+    return Killslot.lottery.draw(config.weights);
+  }
+
+  const game = {
     get state() { return state; },
+    get forced() { return forced; },
 
     pullLever() {
-      if (state === 'spinning') return; // 回転中のレバーは無視
+      if (state === 'spinning') return; // 回転中・結果待ちのレバーは無視
       if (state === 'result') view.reset();
-      draw = Killslot.lottery.draw();
+      draw = makeDraw();
       stopped = [false, false, false];
       state = 'spinning';
       view.startSpin();
+      // 押されなかったリールは一定時間で自動停止
+      config.autoStopMs.forEach((ms, i) => {
+        timers.push(setTimeout(() => game.pressStop(i), ms));
+      });
     },
 
     pressStop(index) {
@@ -35,9 +56,31 @@ Killslot.createGame = function createGame(view) {
       }
 
       if (stoppedCount() === 3) {
-        state = 'result';
-        view.showResult(draw.result);
+        clearTimers();
+        const result = draw.result;
+        // 結果表示までの待ち（この間 state は 'spinning' のままレバーを受け付けない）
+        timers.push(setTimeout(() => {
+          state = 'result';
+          view.showResult(result);
+        }, config.resultDelayMs));
       }
     },
+
+    // 強制リセット：どの状態からでも待機画面に戻す（デモモードも解除）
+    reset() {
+      clearTimers();
+      draw = null;
+      stopped = [false, false, false];
+      forced = null;
+      state = 'idle';
+      view.reset();
+    },
+
+    // デモモード：次の1回の抽選だけ固定する。使う前に同じ結果をもう一度指定すると解除
+    setForced(result) {
+      forced = forced === result ? null : result;
+      console.log('[game] demo mode:', forced || 'off');
+    },
   };
+  return game;
 };
