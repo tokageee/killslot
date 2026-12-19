@@ -22,6 +22,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   let cycleGame; // 現在周期で消化したゲーム数
   let level;     // 学期レベル（隠れ）
   let points;    // 追試ボーナス中の単位ポイント
+  let lastPoints; // 直近の追試ボーナス終了時の最終ポイント（points を0へ戻す前の値）
   let bonusLeft; // 追試ボーナス残りゲーム数
   let stLeft;    // 単位ST残りゲーム数
   let stCertain; // ST濃厚フラグ（6周期天井・通常時777）
@@ -68,6 +69,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     phase = 'bonus';
     bonusLeft = pc.bonus.games;
     points = 0;
+    lastPoints = 0;
     stCertain = certain;
     event = 'bonusStart';
   }
@@ -106,6 +108,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       rate = hit ? hit.rate : 0;
     }
     const success = chance(rate);
+    lastPoints = points;
     resetCycle();
     stCertain = false;
     if (success) {
@@ -159,6 +162,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       forced = null;
       mode = next;
       flow = 'idle';
+      event = null; // 突入・終了カードの再表示を防ぐ
       view.reset();
       showHud();
       return true;
@@ -175,6 +179,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       bonusLeft = 0;
       stLeft = 0;
       stCertain = false;
+      lastPoints = 0;
       event = null;
       showHud();
     },
@@ -191,6 +196,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         cycle,
         level,
         points,
+        lastPoints,
         bonusLeft,
         stLeft,
         stPhase: phase === 'st' ? (stLeft <= pc.st.kakuseiGames ? 'kakusei' : 'kyoto') : null,
@@ -239,6 +245,8 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         clearTimers();
         const result = draw.result;
         const demo = !!draw.demo;
+        const small = mode === 'play' && result !== '777' && result !== '77BAR';
+        const delay = small ? config.resultDelayMs.small : config.resultDelayMs.default;
         // 結果表示までの待ち（この間 flow は 'spinning' のままレバーを受け付けない）
         timers.push(setTimeout(() => {
           flow = 'result';
@@ -248,7 +256,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
           try { Killslot.stats && Killslot.stats.record(result, { demo, mode }); } catch (e) { /* 無視 */ }
           view.showResult(result);
           showHud();
-        }, config.resultDelayMs));
+        }, delay));
       }
     },
 
@@ -261,6 +269,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       forced = null;
       retestBonus = false;
       flow = 'idle';
+      event = null; // 突入・終了カードの再表示を防ぐ
       view.reset();
       showHud();
     },

@@ -62,7 +62,9 @@ Killslot.config = {
 
   // 待ち時間（ミリ秒）
   autoStopMs: [4000, 5000, 6000], // 回転開始から、押されなかった左・中・右リールが自動で止まるまで
-  resultDelayMs: 1500,            // 3本目が止まってから結果を出すまで（この間レバーは無視）
+  // 3本目が止まってから結果を出すまで（この間レバーは無視）。
+  // small は遊戯モードの BOOK3 / ATTEND3 / RETEST3 / MISS だけ。777 / 77BAR と一発勝負は default。
+  resultDelayMs: { default: 1500, small: 250 },
 
   // キーの割り当て（物理ボタンも USB エンコーダーで同じキーに割り当てる）
   keys: {
