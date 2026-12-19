@@ -5,7 +5,7 @@
 window.Killslot = window.Killslot || {};
 
 Killslot.effects = (function () {
-  const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail', 'is-book', 'is-attend', 'is-retest', 'is-miss', 'is-stbonus', 'is-cyclemiss', 'is-memorystep'];
+  const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail', 'is-book', 'is-attend', 'is-retest', 'is-composite', 'is-miss', 'is-stbonus', 'is-cyclemiss', 'is-memorystep'];
   const CARD_DELAY_MS = 450; // 3 本目の着地を見せてから通知書を出す（ゲームの進行は待たせない）
   const CONFETTI_COUNT = 180;
   const WRITE_START_S = 0.8;  // 講評の自動書記を始める時刻（通知書が出てから。スタンプの後）
@@ -35,10 +35,23 @@ Killslot.effects = (function () {
       stamp: '落単',
       comment: '落単は出席に数えません。来年またお会いしましょう。',
     },
+    // オールスター目：777 と同じ合格の演出に、紙吹雪を倍にして金の通知書を出す
+    ALLSTAR: {
+      state: 'is-pass',
+      message: '全単位取得！！ プレミア',
+      verdict: '全単位取得',
+      grade: 'SS',
+      judge: '総取り',
+      stamp: '満点',
+      comment: 'すべての単位が、あなたのもの。',
+      write: true,
+      premium: true,
+    },
     // ここから小役と MISS。card: false は通知書も画面全体の演出も出さない
     BOOK3: { card: false, state: 'is-book', message: '教科書ゲット！' },
     ATTEND3: { card: false, state: 'is-attend', message: '出席点アップ！' },
     RETEST3: { card: false, state: 'is-retest', message: '再試験チャンス！ 次の1回に期待' },
+    COMPOSITE: { card: false, state: 'is-composite', message: '全科目チャンス！' },
     MISS: { card: false, state: 'is-miss', message: 'はずれ…評価C' },
   };
 
@@ -89,9 +102,12 @@ Killslot.effects = (function () {
     upperStStart: { teacher: true },
     graduationStart: { teacher: true },
   };
+  // プレミアの通知書を見せてから、状態の出来事（ボーナス突入など）を出すまでの時間
+  const PREMIUM_MS = 2600;
   const PETALS = 28;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let timer = null;
+  let holdTimer = null; // プレミアを見せる間、後回しにしている出来事
   let current = null; // 表示待ち・表示中の結果（状態の出来事と重なったときに使う）
 
   let countTimers = [];
@@ -163,6 +179,8 @@ Killslot.effects = (function () {
   }
 
   function removeResult() {
+    clearTimeout(holdTimer);
+    holdTimer = null;
     clearTimeout(timer);
     timer = null;
     stopCountUp();
@@ -315,7 +333,8 @@ Killslot.effects = (function () {
     fx.setAttribute('aria-hidden', 'true');
     if (data.state !== 'is-pass' || reducedMotion.matches) return fx;
 
-    for (let i = 0; i < CONFETTI_COUNT; i++) {
+    const count = data.premium ? CONFETTI_COUNT * 2 : CONFETTI_COUNT;
+    for (let i = 0; i < count; i++) {
       const piece = make('i', 'confetti');
       piece.style.left = `${Math.random() * 100}%`;
       piece.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
@@ -344,7 +363,9 @@ Killslot.effects = (function () {
       if (data.card === false) return;
       timer = setTimeout(() => {
         timer = null;
-        placeCard(buildCard(data));
+        const card = buildCard(data);
+        if (data.premium) card.classList.add('is-premium');
+        placeCard(card);
         document.body.appendChild(buildFx(data));
         if (data.state === 'is-fail') slam = slamShake();
       }, CARD_DELAY_MS);
@@ -352,6 +373,16 @@ Killslot.effects = (function () {
     // 遊戯の状態の出来事（result() の直後に呼ばれる）。鳴らす音の名前を返す（無ければ null）
     // from: STボーナス前に表示していた残りゲーム数
     event(name, hud, stateName, from) {
+      // プレミアの直後の出来事は、通知書を見せ終えてから出す（次のレバーで取り消される）
+      if (current && current.premium) {
+        const sound = this.eventSound(name);
+        current = null;
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          this.event(name, hud, stateName, from);
+        }, PREMIUM_MS);
+        return sound;
+      }
       if (name === 'freeze') {
         removeResult();
         setState(null);
@@ -414,6 +445,16 @@ Killslot.effects = (function () {
     setCountdown,
     setFlame,
     setSakura,
+    // 出来事の音の名前（画面は変えない）
+    eventSound(name) {
+      if (name === 'freeze') return 'freeze';
+      const found = TRANSITIONS[name] || NOTICES[name];
+      return found ? found.sound : null;
+    },
+    // 出来事を出すまでの待ち（秒）。プレミアの後回しと、告知の前兆
+    holdSeconds() {
+      return holdTimer ? PREMIUM_MS / 1000 : 0;
+    },
     omenSeconds(name) {
       return Object.prototype.hasOwnProperty.call(OMENS, name) ? OMEN_MS / 1000 : 0;
     },

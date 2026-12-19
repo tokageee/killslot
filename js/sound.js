@@ -243,6 +243,28 @@ Killslot.sound = (function () {
       });
     },
 
+    // 全科目チャンス：小役の3つを重ねたような短い音
+    composite(now) {
+      stopForResult();
+      noise('result', now, { dur: 0.1, vol: 0.3, freq: 3600, q: 0.7 });
+      [523, 659, 880, 1175].forEach((freq, i) => {
+        tone('result', now + 0.06 + i * 0.07, { freq, dur: i === 3 ? 0.3 : 0.09, vol: 0.22, type: 'triangle' });
+      });
+    },
+
+    // 全単位取得：777 のファンファーレに、駆け上がる前奏と締めの和音を足す
+    allstar(now) {
+      SOUNDS.pass(now);
+      const at = now + CARD_S;
+      [262, 330, 392, 523, 659, 784].forEach((freq, i) => {
+        tone('result', now + i * 0.05, { freq, dur: 0.07, vol: 0.16, type: 'square', attack: 0.01 });
+      });
+      [1047, 1319, 1568, 2093].forEach((freq) => {
+        tone('result', at + 1.25, { freq, dur: 1.1, vol: 0.1, type: 'square', attack: 0.02 });
+      });
+      stamp(at + 1.25, 0.6);
+    },
+
     // はずれ：短く低い音を1つ
     miss(now) {
       stopForResult();
