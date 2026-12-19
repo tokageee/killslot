@@ -18,11 +18,27 @@ Killslot.createView = function createView() {
 
   /* ---------- モード表示と遊戯HUD ---------- */
 
-  const CEILING_NEAR = 10; // 天井まで残りこのゲーム数以下で強調する
-  const SUBTITLES = { oneshot: '運命の期末試験', play: '遊戯：単位を稼げ' };
+  const SUBTITLES = {
+    oneshot: '運命の期末試験',
+    normal: '遊戯：周期を回せ',
+    bonus: '追試ボーナス：単位ポイントを貯めろ',
+    kyoto: '単位ST：共闘',
+    kakusei: '単位ST：覚醒',
+  };
+  const STATE_NAMES = { normal: '通常', bonus: '追試ボーナス', kyoto: '単位ST・共闘', kakusei: '単位ST・覚醒' };
+  const THEMES = ['normal', 'bonus', 'kyoto', 'kakusei'];
   const $ = (id) => document.getElementById(id);
   let shownMode = 'oneshot';
+  let shownPlay = 'normal'; // 'normal' | 'bonus' | 'kyoto' | 'kakusei'
+  let handledEvent = null;  // 同じ出来事で通知書を二重に出さないための目印
   let noticeTimer = null;
+
+  // 新しい項目が無い hud は通常として扱う
+  function playStateOf(hud) {
+    if (hud.state === 'bonus') return 'bonus';
+    if (hud.state === 'st') return hud.stPhase === 'kakusei' ? 'kakusei' : 'kyoto';
+    return 'normal';
+  }
 
   function applyMode(mode) {
     shownMode = mode === 'play' ? 'play' : 'oneshot';
@@ -30,23 +46,49 @@ Killslot.createView = function createView() {
     document.querySelectorAll('#modebar [data-mode]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.mode === shownMode));
     });
-    document.querySelector('.subtitle').textContent = SUBTITLES[shownMode];
+    const key = shownMode === 'play' ? shownPlay : 'oneshot';
+    THEMES.forEach((t) => document.body.classList.toggle(`play-${t}`, key === t));
+    document.querySelector('.subtitle').textContent = SUBTITLES[key];
     $('hud').hidden = shownMode !== 'play';
+  }
+
+  // 値が無い項目は「―」（undefined は出さない）。level は隠し項目なので出さない
+  function renderHud(hud) {
+    const num = (v, unit = '') => (Number.isFinite(v) ? `${v}${unit}` : '―');
+    const cycleGames = Killslot.config?.play?.normal?.cycleGames || 15;
+    const inCycle = shownPlay === 'normal' && Number.isFinite(hud.cycle) && Number.isFinite(hud.cycleGame);
+    const isSt = shownPlay === 'kyoto' || shownPlay === 'kakusei';
+    let left = '―';
+    if (shownPlay === 'bonus') left = num(hud.bonusLeft, 'G');
+    if (isSt) left = num(hud.stLeft, 'G');
+    $('hud-state').textContent = STATE_NAMES[shownPlay];
+    $('hud-medals').textContent = num(hud.medals);
+    $('hud-games').textContent = num(hud.games);
+    $('hud-cycle').textContent = inCycle ? `${hud.cycle}周期目 ${hud.cycleGame}/${cycleGames}G` : '―';
+    $('hud-points').textContent = shownPlay === 'bonus' ? num(hud.points, 'pt') : '―';
+    $('hud-left').textContent = left;
+  }
+
+  // 状態の出来事は、games と event の組で1回だけ処理する
+  function handleEvent(hud) {
+    if (!hud || hud.mode !== 'play' || !hud.event) {
+      handledEvent = null;
+      return;
+    }
+    const key = `${hud.games}:${hud.event}`;
+    if (key === handledEvent) return;
+    handledEvent = key;
+    const name = effects.event(hud.event, hud);
+    if (name) sound.play(name);
   }
 
   // syncRetest: 再試験チャンスの札を hud.retestBonus に合わせるか。
   // 回転開始時は合わせない（チャンスの回は game 側が回す前に権利を消費するが、札は結果まで残す）
   function updateHud(hud, syncRetest) {
     if (!hud) return;
+    shownPlay = playStateOf(hud);
     applyMode(hud.mode);
-    if (shownMode === 'play') {
-      $('hud-medals').textContent = hud.medals;
-      $('hud-games').textContent = hud.games;
-      $('hud-art').textContent = hud.artLeft > 0 ? `残り${hud.artLeft}G` : '―';
-      $('hud-ceiling').textContent = `${hud.ceilingLeft}G`;
-      $('hud').classList.toggle('is-art', hud.artLeft > 0);
-      $('hud').classList.toggle('is-near', hud.ceilingLeft <= CEILING_NEAR);
-    }
+    if (shownMode === 'play') renderHud(hud);
     if (syncRetest && 'retestBonus' in hud) {
       effects.setRetest(shownMode === 'play' && !!hud.retestBonus);
     }
@@ -102,6 +144,7 @@ Killslot.createView = function createView() {
     // 任意の受け口：game がモード切替時と結果確定時に呼ぶ
     showHud(hud) {
       updateHud(hud, true);
+      handleEvent(hud);
     },
 
     // 3 本とも回転を始める（回転音も鳴らす）
@@ -135,6 +178,7 @@ Killslot.createView = function createView() {
     // 待機画面に戻す
     reset() {
       sound.stopAll();
+      handledEvent = null;
       carryRetest = effects.isRetest();
       queueMicrotask(() => { carryRetest = false; }); // 同じ処理内の startSpin() だけが引き継げる
       effects.setRetest(false);
