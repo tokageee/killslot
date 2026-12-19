@@ -6,6 +6,7 @@ window.Killslot = window.Killslot || {};
 Killslot.sound = (function () {
   const VOLUME = 0.45;        // 全体の音量
   const LANDING_S = 0.29;     // 絵柄が中央を通過するまで（reel.js の停止アニメーション。行き過ぎの頂点は約0.37秒だが、体感の着地は中央通過の約0.29秒）
+  const SLIDE_LAND_S = 1.0;   // リーチ滑りで絵柄が中央に来るまで（reel.js の SLIDE_LAND）
   const CARD_S = 0.45;        // 成績通知書が出るまで（effects.js の CARD_DELAY_MS）
   const STAMP_S = CARD_S + 0.65; // スタンプが押されるまで（style.css の stamp-in）
 
@@ -159,6 +160,20 @@ Killslot.sound = (function () {
       if (n === 3 && groups.has('spin')) stopGroup('spin', land);
     },
 
+    // リーチ後の最後の1本：鼓動を止め、滑る間は段々上がる音、中央に来た瞬間に「ドン」
+    slide(now) {
+      stopGroup('reach');
+      if (groups.has('spin')) stopGroup('spin');
+      stopCount = 3;
+      noise('fx', now, { dur: 0.03, vol: 0.35, freq: 3200, q: 2 });
+      [392, 440, 523, 587, 659, 784, 880].forEach((freq, i) => {
+        tone('fx', now + 0.1 + i * 0.125, { freq, dur: 0.11, vol: 0.14 + i * 0.02, type: 'square', attack: 0.01 });
+      });
+      const land = now + SLIDE_LAND_S;
+      tone('fx', land, { freq: 220, to: 40, dur: 0.4, vol: 0.85 });
+      noise('fx', land, { dur: 0.14, vol: 0.4, freq: 700, filter: 'lowpass' });
+    },
+
     // 心臓の鼓動＋控えめな警告音
     reach(now) {
       stopGroup('reach');
@@ -195,6 +210,9 @@ Killslot.sound = (function () {
         tone('result', at + d, { freq: freq / 2, to: to / 2, dur, vol: 0.28, type: 'square', attack: 0.02 });
       });
       stamp(now + STAMP_S, 0.85);
+      // 重いスタンプ：さらに低い一撃と地響き
+      tone('result', now + STAMP_S, { freq: 70, to: 26, dur: 0.75, vol: 0.9 });
+      noise('result', now + STAMP_S, { dur: 0.4, vol: 0.45, freq: 180, filter: 'lowpass' });
     },
 
     // ここから小役と MISS：通知書が出ないので、すぐ鳴る短い音だけ（スタンプ音なし）
@@ -256,12 +274,71 @@ Killslot.sound = (function () {
       });
     },
 
+    // STボーナスで残りゲーム数が伸びるとき
+    stBonusUp(now) {
+      SOUNDS.stBonus(now);
+      // 数字が伸びる音（時刻は effects.js の COUNT に合わせる）：8刻み → 間 → 7刻み → 締め
+      for (let i = 0; i < 8; i++) {
+        tone('result', now + 0.42 + i * 0.07, { freq: 660 + i * 40, dur: 0.05, vol: 0.12, type: 'square' });
+      }
+      for (let i = 0; i < 7; i++) {
+        tone('result', now + 1.5 + i * 0.09, { freq: 1100 + i * 90, dur: 0.06, vol: 0.15, type: 'square' });
+      }
+      tone('result', now + 2.13, { freq: 2093, dur: 0.45, vol: 0.2, type: 'triangle' });
+    },
+
+    // ST覚醒のカウントダウン：低い鼓動を1回
+    count(now) {
+      stopGroup('count');
+      tone('count', now + 0.3, { freq: 98, to: 60, dur: 0.22, vol: 0.55 });
+      tone('count', now + 0.3, { freq: 1480, dur: 0.08, vol: 0.12 });
+    },
+
     // 周期スルー：短く下がる音
     cycleMiss(now) {
       stopForResult();
       tone('result', now, { freq: 330, to: 165, dur: 0.3, vol: 0.28, type: 'triangle', attack: 0.01 });
     },
   };
+
+  // 状態ごとの短い旋律（音の並びはこのゲーム用）。[周波数, 開始秒, 長さ]
+  function melody(at, notes, type, vol) {
+    notes.forEach(([freq, d, dur]) => tone('result', at + d, { freq, dur, vol, type, attack: 0.01 }));
+  }
+
+  Object.assign(SOUNDS, {
+    czStart(now) { stopForResult(); melody(now + CARD_S, [[440, 0, 0.1], [440, 0.14, 0.1], [587, 0.28, 0.3]], 'square', 0.18); stamp(now + STAMP_S, 0.4); },
+    czWin(now) { stopForResult(); melody(now + CARD_S, [[587, 0, 0.09], [740, 0.09, 0.09], [880, 0.18, 0.09], [1175, 0.27, 0.5]], 'square', 0.18); stamp(now + STAMP_S, 0.5); },
+    czLose(now) { stopForResult(); melody(now + CARD_S, [[349, 0, 0.2], [311, 0.22, 0.2], [262, 0.44, 0.45]], 'triangle', 0.24); stamp(now + STAMP_S, 0.3); },
+    stStart(now) { stopForResult(); melody(now + CARD_S, [[392, 0, 0.12], [587, 0.12, 0.12], [784, 0.24, 0.12], [988, 0.36, 0.12], [1175, 0.48, 0.55]], 'sawtooth', 0.13); stamp(now + STAMP_S, 0.6); },
+    memory(now) { stopForResult(); melody(now + CARD_S, [[659, 0, 0.45], [831, 0.22, 0.45], [988, 0.44, 0.45], [831, 0.66, 0.7]], 'sine', 0.24); stamp(now + STAMP_S, 0.25); },
+    memoryStep(now) { stopForResult(); melody(now, [[988, 0, 0.18], [1319, 0.12, 0.4]], 'sine', 0.24); },
+    flame(now) {
+      stopForResult();
+      noise('result', now + CARD_S, { dur: 0.7, vol: 0.35, freq: 500, filter: 'lowpass' });
+      melody(now + CARD_S, [[147, 0, 0.5], [175, 0.2, 0.5], [220, 0.4, 0.7]], 'sawtooth', 0.2);
+      stamp(now + STAMP_S, 0.7);
+    },
+    upper(now) {
+      stopForResult();
+      melody(now + CARD_S, [[523, 0, 0.1], [659, 0.08, 0.1], [784, 0.16, 0.1], [1047, 0.24, 0.1], [1319, 0.32, 0.1], [1568, 0.4, 0.8]], 'square', 0.16);
+      melody(now + CARD_S, [[262, 0.4, 0.8], [392, 0.4, 0.8]], 'triangle', 0.2);
+      stamp(now + STAMP_S, 0.8);
+    },
+    graduation(now) {
+      stopForResult();
+      melody(now + CARD_S, [[523, 0, 0.3], [659, 0.28, 0.3], [784, 0.56, 0.3], [698, 0.84, 0.3], [784, 1.12, 0.3], [1047, 1.4, 1.1]], 'triangle', 0.26);
+      melody(now + CARD_S, [[262, 0, 0.8], [349, 0.84, 0.5], [262, 1.4, 1.1]], 'sine', 0.22);
+      stamp(now + STAMP_S, 0.5);
+    },
+    // 止まる音：低い一撃のあと静かになる
+    freeze(now) {
+      stopForResult();
+      tone('result', now, { freq: 90, to: 24, dur: 1.2, vol: 0.9 });
+      noise('result', now, { dur: 0.25, vol: 0.4, freq: 250, filter: 'lowpass' });
+      tone('result', now + 1.4, { freq: 1760, dur: 0.5, vol: 0.15 });
+    },
+  });
 
   function stamp(at, vol) {
     tone('result', at, { freq: 130, to: 38, dur: 0.35, vol });

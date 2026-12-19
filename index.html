@@ -25,6 +25,7 @@
       <button type="button" data-mode="oneshot" aria-pressed="true">一発勝負</button>
       <button type="button" data-mode="play" aria-pressed="false">遊戯</button>
       <span class="mode-key">Gキーで切替</span>
+      <span id="hud-setting" hidden></span>
       <span id="mode-notice" role="status"></span>
     </nav>
 
@@ -57,10 +58,15 @@
     <!-- 遊戯HUD（遊戯モードのときだけ表示） -->
     <dl id="hud" class="hud" hidden>
       <div class="hud-cell hud-state"><dt>状態</dt><dd id="hud-state">通常</dd></div>
+      <div class="hud-cell"><dt>残りG</dt><dd id="hud-left">―</dd></div>
       <div class="hud-cell"><dt>周期</dt><dd id="hud-cycle">―</dd></div>
-      <div class="hud-cell"><dt>単位ポイント</dt><dd id="hud-points">―</dd></div>
-      <div class="hud-cell"><dt>残りゲーム数</dt><dd id="hud-left">―</dd></div>
-      <div class="hud-cell"><dt>メダル</dt><dd id="hud-medals">0</dd></div>
+      <div class="hud-cell"><dt>周期ポイント</dt><dd id="hud-points">―</dd></div>
+      <div class="hud-cell"><dt>ST間G数</dt><dd id="hud-since">―</dd></div>
+      <div class="hud-cell"><dt>ボーナスポイント</dt><dd id="hud-bonus">―</dd></div>
+      <div class="hud-cell"><dt>エピソード払い出し</dt><dd id="hud-episode">―</dd></div>
+      <div class="hud-cell"><dt>累計払い出し</dt><dd id="hud-total">―</dd></div>
+      <div class="hud-cell"><dt>校舎回想</dt><dd id="hud-memory">―</dd></div>
+      <div class="hud-cell"><dt>メダル <span id="hud-delta"></span></dt><dd id="hud-medals">0</dd></div>
       <div class="hud-cell"><dt>ゲーム数</dt><dd id="hud-games">0</dd></div>
     </dl>
 
@@ -94,17 +100,11 @@
     <button data-call="showResult" data-args='["ATTEND3"]'>showResult('ATTEND3')</button>
     <button data-call="showResult" data-args='["RETEST3"]'>showResult('RETEST3')</button>
     <button data-call="showResult" data-args='["MISS"]'>showResult('MISS')</button>
-    <button data-call="showHud" data-args='[{"mode":"play","medals":100,"games":22,"retestBonus":false,"refills":0,"state":"normal","cycleGame":7,"cycle":2,"level":3,"points":0,"lastPoints":0,"bonusLeft":0,"stLeft":0,"stPhase":null,"event":null}]'>HUD 通常</button>
-    <button data-call="showHud" data-args='[{"mode":"play","medals":100,"games":30,"retestBonus":false,"refills":0,"state":"bonus","cycleGame":7,"cycle":2,"level":3,"points":450,"lastPoints":0,"bonusLeft":8,"stLeft":0,"stPhase":null,"event":null}]'>HUD 追試ボーナス</button>
-    <button data-call="showHud" data-args='[{"mode":"play","medals":100,"games":45,"retestBonus":false,"refills":0,"state":"st","cycleGame":7,"cycle":2,"level":3,"points":0,"lastPoints":0,"bonusLeft":0,"stLeft":11,"stPhase":"kyoto","event":null}]'>HUD ST共闘</button>
-    <button data-call="showHud" data-args='[{"mode":"play","medals":100,"games":57,"retestBonus":true,"refills":0,"state":"st","cycleGame":7,"cycle":2,"level":3,"points":0,"lastPoints":0,"bonusLeft":0,"stLeft":2,"stPhase":"kakusei","event":null}]'>HUD ST覚醒</button>
-    <button data-call="showHud" data-args='[{"mode":"oneshot","medals":100,"games":22,"retestBonus":false,"refills":0,"state":"normal","cycleGame":7,"cycle":2,"level":3,"points":0,"lastPoints":0,"bonusLeft":0,"stLeft":0,"stPhase":null,"event":null}]'>HUD 一発勝負</button>
-    <button data-call="showHud" data-args='[{"mode":"play","medals":100,"games":101,"retestBonus":false,"refills":0,"state":"bonus","cycleGame":7,"cycle":2,"level":3,"points":0,"lastPoints":0,"bonusLeft":15,"stLeft":0,"stPhase":null,"event":"bonusStart"}]'>card bonusStart</button>
-    <button data-call="showHud" data-args='[{"mode":"play","medals":100,"games":102,"retestBonus":false,"refills":0,"state":"normal","cycleGame":7,"cycle":2,"level":3,"points":0,"lastPoints":380,"bonusLeft":0,"stLeft":0,"stPhase":null,"event":"bonusEnd"}]'>card bonusEnd</button>
-    <button data-call="showHud" data-args='[{"mode":"play","medals":100,"games":103,"retestBonus":false,"refills":0,"state":"st","cycleGame":7,"cycle":2,"level":3,"points":0,"lastPoints":1050,"bonusLeft":0,"stLeft":15,"stPhase":"kyoto","event":"stStart"}]'>card stStart</button>
-    <button data-call="showHud" data-args='[{"mode":"play","medals":100,"games":104,"retestBonus":false,"refills":0,"state":"normal","cycleGame":7,"cycle":2,"level":3,"points":0,"lastPoints":0,"bonusLeft":0,"stLeft":0,"stPhase":null,"event":"stEnd"}]'>card stEnd</button>
-    <button data-call="showHud" data-args='[{"mode":"play","medals":100,"games":105,"retestBonus":false,"refills":0,"state":"normal","cycleGame":0,"cycle":3,"level":3,"points":0,"lastPoints":0,"bonusLeft":0,"stLeft":0,"stPhase":null,"event":"cycleMiss"}]'>cycleMiss</button>
-    <button data-call="showHud" data-args='[{"mode":"play","medals":100,"games":106,"retestBonus":false,"refills":0,"state":"st","cycleGame":7,"cycle":2,"level":3,"points":0,"lastPoints":0,"bonusLeft":0,"stLeft":15,"stPhase":"kyoto","event":"stBonus"}]'>stBonus</button>
+    <button data-demo="slide">通し：リーチ滑り</button>
+    <button data-demo="pass">通し：777</button>
+    <button data-demo="fail">通し：77落単</button>
+    <button data-demo="stBonus">通し：stBonus</button>
+    <button data-demo="countdown">通し：覚醒 3-2-1</button>
     <button data-call="reset">reset()</button>
   </aside>
 

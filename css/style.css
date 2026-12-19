@@ -330,6 +330,10 @@ body::after {
 /* 止まった瞬間の衝撃（帯が着地するタイミングに合わせる） */
 .reel.is-stopped { animation: reel-hit 0.22s ease-out 0.29s; }
 
+/* リーチ後の滑り：中央に来る瞬間（reel.js の SLIDE_LAND）に衝撃を合わせる */
+.reel.is-stopped.is-sliding { animation: reel-hit 0.3s ease-out 1s; }
+.reel.is-sliding { border-color: var(--gold-light); box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
+
 /* ---------- 操作デッキ ---------- */
 
 .deck {
@@ -660,59 +664,112 @@ body.mode-play .marquee {
 }
 body.mode-play #message { font-size: calc(var(--u) * 5.6); }
 
-/* 遊戯の状態ごとの筐体色（通常は上の青紫のまま） */
-body.mode-play.play-bonus #machine {
+/* 遊戯の状態ごとの筐体色（通常は上の青紫のまま）。--c1:縁の光 --c2:胴体の端 --c3:マーキー */
+body.play-czReport        { --c1: #ffd45a; --c2: #5e4600; --c3: #8a6700; }
+body.play-czPractice      { --c1: #b6e34a; --c2: #365208; --c3: #4f7a10; }
+body.play-czProfessor     { --c1: #c9a27a; --c2: #44291a; --c3: #6b3f24; }
+body.play-bonusRetest     { --c1: #ff8a1f; --c2: #7a1408; --c3: #c43a0e; }
+body.play-bonusEpisode    { --c1: #ff9db8; --c2: #7a1438; --c3: #b8285a; }
+body.play-st              { --c1: #2ee6a0; --c2: #06583f; --c3: #0f8a62; }
+body.play-kakusei         { --c1: #ff3fd2; --c2: #7a0a6a; --c3: #b3129a; }
+body.play-stAttack        { --c1: #ff4b3e; --c2: #5c0610; --c3: #a3121f; }
+body.play-memory          { --c1: #f2c99b; --c2: #5a3a22; --c3: #8a5c38; }
+body.play-flame           { --c1: #ff6a00; --c2: #4a0a00; --c3: #9a2200; }
+body.play-stHonor         { --c1: #dfe8f5; --c2: #33415f; --c3: #52688f; }
+body.play-stSpecial       { --c1: #ffd24a; --c2: #6b4a05; --c3: #a3760c; }
+body.play-stUra           { --c1: #b45cff; --c2: #14001f; --c3: #2c0747; }
+body.play-bonusGraduation { --c1: #fff1a8; --c2: #0f3d63; --c3: #b08a1c; }
+body.mode-play:not(.play-normal) #machine {
   background:
-    linear-gradient(90deg, #7a1408 0%, #200703 9%, #260905 50%, #200703 91%, #7a1408 100%) padding-box,
-    linear-gradient(135deg, #fff0c2, #ff8a1f 25%, #a51d0c 50%, #ff8a1f 75%, #fff0c2) border-box;
+    linear-gradient(90deg, var(--c2) 0%, #0c0709 9%, #100a0c 50%, #0c0709 91%, var(--c2) 100%) padding-box,
+    linear-gradient(135deg, #fff, var(--c1) 25%, var(--c2) 50%, var(--c1) 75%, #fff) border-box;
 }
-body.mode-play.play-bonus .marquee { background: radial-gradient(ellipse at 50% 30%, #c43a0e, #4a0f04 60%, #1a0401) padding-box, var(--chrome) border-box; }
-body.mode-play.play-kyoto #machine {
-  background:
-    linear-gradient(90deg, #06583f 0%, #031812 9%, #041c15 50%, #031812 91%, #06583f 100%) padding-box,
-    linear-gradient(135deg, #e0fff2, #2ee6a0 25%, #0b6e4c 50%, #2ee6a0 75%, #e0fff2) border-box;
+body.mode-play:not(.play-normal) .marquee {
+  background: radial-gradient(ellipse at 50% 30%, var(--c3), var(--c2) 60%, #0a0405) padding-box, var(--chrome) border-box;
 }
-body.mode-play.play-kyoto .marquee { background: radial-gradient(ellipse at 50% 30%, #0f8a62, #043526 60%, #01120c) padding-box, var(--chrome) border-box; }
-body.mode-play.play-kakusei #machine {
-  background:
-    linear-gradient(90deg, #7a0a6a 0%, #21031d 9%, #280424 50%, #21031d 91%, #7a0a6a 100%) padding-box,
-    linear-gradient(135deg, #fff6c9, #ff3fd2 25%, #ffd24a 50%, #ff3fd2 75%, #fff6c9) border-box;
-  animation: hud-flash 1.2s ease-in-out infinite;
-}
-body.mode-play.play-kakusei .marquee { background: radial-gradient(ellipse at 50% 30%, #b3129a, #42063a 60%, #170214) padding-box, var(--chrome) border-box; }
-body.play-bonus .subtitle { letter-spacing: 0.02em; white-space: nowrap; }
+body.mode-play:is(.play-kakusei, .play-stUra, .play-bonusGraduation) #machine { animation: hud-flash 1.2s ease-in-out infinite; }
+body.mode-play:not(.play-normal) .subtitle { letter-spacing: 0.02em; text-indent: 0; white-space: nowrap; }
 
 /* 状態の出来事（通知書なし） */
 body.is-stbonus { --msg-color: #fff1a8; --msg-glow: rgba(255, 210, 74, 0.95); --bulb-speed: 0.25s; }
 body.is-stbonus #message { white-space: pre-line; text-align: center; }
 body.is-stbonus #message { animation: pass-pop 0.6s ease-in-out 3; }
+body.is-memorystep { --msg-color: #ffe2bd; --msg-glow: rgba(242, 201, 155, 0.9); }
+body.is-memorystep #message { white-space: pre-line; text-align: center; }
 body.is-cyclemiss { --msg-color: #c4c9d8; --msg-glow: rgba(140, 146, 170, 0.6); }
 body.is-cyclemiss #message { animation: fail-flicker 1.2s linear 1; }
 
+/* ST覚醒のカウントダウン：「単位」の印章の代わりに、液晶の左へ残り数字を出す */
+body.is-countdown #message { padding: 0 calc(var(--u) * 2) 0 calc(var(--u) * 19); font-size: calc(var(--u) * 4.4); line-height: 1.25; }
+body.is-countdown #message::before {
+  content: attr(data-count);
+  z-index: 0;
+  left: calc(var(--u) * 9.5);
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 12);
+  transform: translate(-50%, -50%);
+  font-size: calc(var(--u) * 8.5);
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 calc(var(--u) * 3) #ff3fd2;
+  border: calc(var(--u) * 1) double #ffd24a;
+  background: rgba(40, 0, 36, 0.85);
+  animation: count-beat 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+/* STボーナス：デッキの上で「+NG」が伸びる */
+.gain {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-family: Impact, "Arial Black", system-ui, sans-serif;
+  font-size: calc(var(--u) * 11);
+  color: #fff1a8;
+  -webkit-text-stroke: calc(var(--u) * 0.3) #5a2a00;
+  paint-order: stroke fill;
+  text-shadow: 0 0 calc(var(--u) * 3) #ffb300;
+  background: rgba(8, 2, 6, 0.86);
+  border-radius: inherit;
+}
+.gain.is-held { color: #fff; }
+.gain.is-second { color: #ff9ae8; font-size: calc(var(--u) * 13); text-shadow: 0 0 calc(var(--u) * 4) #ff3fd2; }
+body.is-counting .hud-cell:has(#hud-left) { border-color: #ffd24a; box-shadow: 0 0 calc(var(--u) * 2.5) #ffd24a; }
+body.is-counting #hud-left { color: #ffe27a; }
+
 /* ---------- 遊戯HUD ---------- */
 
+/* 4列×3段（状態名は2列ぶん）。HUD のぶん、遊戯モードはリール窓と液晶の文字を少し詰める */
 .hud {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  gap: calc(var(--u) * 0.8);
-  height: calc(var(--u) * 13);
-  margin: calc(var(--u) * 0.8) 0 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: calc(var(--u) * 0.6);
+  height: calc(var(--u) * 19);
+  margin: calc(var(--u) * 0.6) 0 0;
 }
 .hud[hidden] { display: none; }
+body.mode-play .stage { height: calc(var(--u) * 47); }
+body.mode-play .reel { height: calc(var(--u) * 35.5); }
+body.mode-play .deck { height: calc(var(--u) * 14); }
+body.mode-play #message { font-size: calc(var(--u) * 4.6); line-height: 1.25; margin-top: calc(var(--u) * 1); padding-top: 0; padding-bottom: 0; }
 .hud-cell {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  border: calc(var(--u) * 0.35) solid #7d848d;
-  border-radius: calc(var(--u) * 1);
+  min-width: 0;
+  overflow: hidden;
+  border: calc(var(--u) * 0.3) solid #7d848d;
+  border-radius: calc(var(--u) * 0.9);
   background: #05070c;
 }
-.hud dt { font-size: calc(var(--u) * 1.9); line-height: 1.2; opacity: 0.75; }
+.hud dt { font-size: calc(var(--u) * 1.6); line-height: 1.15; opacity: 0.75; white-space: nowrap; }
 .hud dd {
   margin: 0;
-  font-size: calc(var(--u) * 3.3);
+  font-size: calc(var(--u) * 2.6);
   font-weight: 900;
   line-height: 1.15;
   text-align: center;
@@ -720,10 +777,38 @@ body.is-cyclemiss #message { animation: fail-flicker 1.2s linear 1; }
   color: #8ff0ff;
   font-variant-numeric: tabular-nums;
 }
-.hud-state dd { color: #fff; }
-body.play-bonus .hud-state { border-color: #ffd24a; background: linear-gradient(180deg, #ff8a1f, #a51d0c); }
-body.play-kyoto .hud-state { border-color: #baffe4; background: linear-gradient(180deg, #1fb57f, #064a33); }
-body.play-kakusei .hud-state { border-color: #fff; background: linear-gradient(180deg, #ff3fd2, #7a0a6a); animation: hud-flash 0.6s ease-in-out infinite; }
+.hud-state { grid-column: span 2; }
+.hud-state dd { color: #fff; font-size: calc(var(--u) * 2.9); }
+.hud-state dd.is-long { font-size: calc(var(--u) * 2.7); }
+body.mode-play:not(.play-normal) .hud-state { border-color: var(--c1); background: linear-gradient(180deg, var(--c3), var(--c2)); }
+body.play-kakusei .hud-state { animation: hud-flash 0.6s ease-in-out infinite; }
+#hud-delta { font-weight: 900; }
+#hud-delta.is-up { color: #ffe27a; }
+#hud-delta.is-down { color: #ff9a92; }
+#hud-setting { position: absolute; left: 0; font-size: calc(var(--u) * 2.2); font-weight: 700; color: #8ff0ff; }
+#hud-setting[hidden] { display: none; }
+
+/* フリーズ：真っ暗にして一言だけ。2.2秒で消える */
+.freeze {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--u) * 9);
+  font-weight: 900;
+  letter-spacing: 0.3em;
+  color: #fff;
+  background: #000;
+  pointer-events: none;
+  animation: freeze-hold 2.2s linear both;
+}
+@keyframes freeze-hold {
+  0% { opacity: 1; color: transparent; }
+  45% { color: transparent; }
+  55%, 85% { opacity: 1; color: #fff; }
+  100% { opacity: 0; }
+}
 
 /* ---------- 成績通知書 ---------- */
 
@@ -803,6 +888,17 @@ body.is-pass .report {
   outline-color: #b8860b;
   box-shadow: 0 0 0 calc(var(--u) * 0.6) var(--gold), 0 0 calc(var(--u) * 6) #ffd24a;
 }
+/* 自動書記：文字が順に現れる */
+.report-row dd.is-writing span { white-space: pre; animation: write-in 0.12s ease-out both; }
+
+/* 落単のスタンプは大きく、速く落とす（着く時刻は他と同じ） */
+body.is-fail .report-stamp {
+  width: calc(var(--u) * 20);
+  height: calc(var(--u) * 20);
+  border-width: calc(var(--u) * 1.4);
+  animation: stamp-slam 0.16s cubic-bezier(0.7, 0, 1, 1) 0.49s both;
+}
+
 body.is-pass .report-verdict { color: #a86f00; text-shadow: 0 calc(var(--u) * 0.35) 0 #ffe27a; }
 
 body.is-fail .report {
@@ -816,6 +912,7 @@ body.is-fail .report-verdict { color: #9c0d12; }
 
 /* 状態遷移の通知書：見出しが長いので一回り小さく */
 .report.is-transition .report-verdict { font-size: calc(var(--u) * 7.2); line-height: 1.8; letter-spacing: 0.04em; }
+.report.is-transition.is-long .report-verdict { font-size: calc(var(--u) * 5.8); line-height: 2.2; letter-spacing: 0; }
 .report.is-transition.is-start { box-shadow: 0 0 0 calc(var(--u) * 0.6) #ffb300, 0 0 calc(var(--u) * 5) #ffb300; }
 .report.is-transition.is-start .report-verdict { color: #a3300a; }
 .report.is-transition.is-end .report-verdict { color: #33415f; }
@@ -833,12 +930,12 @@ body.is-fail .report-verdict { color: #9c0d12; }
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 50%, #fffbe0, rgba(255, 210, 74, 0.6) 35%, transparent 70%);
-  animation: flash 0.9s ease-out both;
+  background: radial-gradient(circle at 50% 50%, #ffffff, #ffd24a 30%, rgba(255, 180, 0, 0.6) 60%, rgba(255, 170, 0, 0.25) 100%);
+  animation: gold-flash 1.3s ease-out both;
 }
 .fx-fail {
-  background: radial-gradient(ellipse at 50% 45%, transparent 28%, rgba(0, 0, 10, 0.82) 75%);
-  animation: fade-in 0.8s ease-out both;
+  background: radial-gradient(ellipse at 50% 45%, rgba(0, 0, 8, 0.35) 12%, rgba(0, 0, 8, 0.95) 68%);
+  animation: fade-in 0.45s ease-out both;
 }
 .confetti {
   position: absolute;
@@ -868,7 +965,24 @@ body.is-fail .report-verdict { color: #9c0d12; }
   to { opacity: 0.9; transform: rotate(-14deg) scale(1); }
 }
 
-@keyframes flash { from { opacity: 1; } to { opacity: 0; } }
+@keyframes gold-flash {
+  0% { opacity: 1; }
+  25% { opacity: 0.25; }
+  40% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes stamp-slam {
+  from { opacity: 0; transform: rotate(10deg) scale(4.2); }
+  to { opacity: 1; transform: rotate(-14deg) scale(1); }
+}
+
+@keyframes write-in { from { opacity: 0; } to { opacity: 1; } }
+
+@keyframes count-beat {
+  from { scale: 1.8; opacity: 0; }
+  to { scale: 1; opacity: 1; }
+}
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
@@ -966,10 +1080,11 @@ body.is-fail .report-verdict { color: #9c0d12; }
   .modebar button,
   .hud-cell,
   .fx,
-  .fx::before { animation: none !important; }
+  .fx::before,
+  body.is-countdown #message::before { animation: none !important; }
   .fx-pass::before { display: none; }
   .reel.is-spinning .strip { filter: none; }
-  body.play-kakusei .hud-state, body.mode-play.play-kakusei #machine,
+  body.play-kakusei .hud-state, body.mode-play:is(.play-kakusei, .play-stUra, .play-bonusGraduation) #machine,
   body.is-stbonus #message, body.is-cyclemiss #message { animation: none !important; }
   body.is-reach .reel.is-spinning { box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
   .lever-stick { transition: none; }
