@@ -1,9 +1,11 @@
-/* 単位スロット：筐体デザイン（テーマ「見世物」）
-   サイズはすべて --u（画面幅と高さの小さい方に合わせた単位）で決めるので、
-   16:9 の大画面でも、窓を縮めても同じ形のまま拡大縮小する。 */
+/* 単位スロット：縦長のパチスロ筐体（テーマ「見世物」）
+   筐体は 100u × 140u の固定比率。--u を画面の幅・高さの小さい方から決めるので、
+   どの画面でもスクロールせずに筐体全体が収まる。
+   上から：マーキー／中央パネル（リール）／操作デッキ／下部液晶／操作説明 */
 
 :root {
-  --u: min(1vw, 1.17vh);
+  --u: min(100vw / 102, 100vh / 142);
+  --chrome: linear-gradient(135deg, #fff 0%, #b9c0c8 18%, #5b626b 38%, #eef2f6 55%, #7b828b 75%, #fff 100%);
 
   --bg: #12040a;
   --bg-glow: #5a0f1c;
@@ -74,33 +76,77 @@ body::after {
 
 #machine {
   position: relative;
-  width: calc(var(--u) * 80);
-  padding: calc(var(--u) * 6.5) calc(var(--u) * 4.5) calc(var(--u) * 5);
-  margin: calc(var(--u) * 2) 0;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--u) * 100);
+  height: calc(var(--u) * 140);
+  padding: calc(var(--u) * 2) calc(var(--u) * 7) calc(var(--u) * 1);
   text-align: center;
   border: calc(var(--u) * 1.2) solid transparent;
-  border-radius: calc(var(--u) * 4);
+  border-radius: calc(var(--u) * 9) calc(var(--u) * 9) calc(var(--u) * 3) calc(var(--u) * 3);
+  /* 黒と赤の胴体＋金の縁 */
   background:
-    linear-gradient(180deg, #3a0a14 0%, #1c0509 45%, #2c070e 100%) padding-box,
+    linear-gradient(90deg, #5c0610 0%, #14080a 9%, #1b0a0d 50%, #14080a 91%, #5c0610 100%) padding-box,
     linear-gradient(135deg, var(--gold-light), var(--gold) 25%, var(--gold-dark) 50%, var(--gold) 75%, var(--gold-light)) border-box;
   box-shadow:
-    0 0 calc(var(--u) * 6) var(--aura),
-    0 calc(var(--u) * 2.5) calc(var(--u) * 5) rgba(0, 0, 0, 0.8),
-    inset 0 0 calc(var(--u) * 5) rgba(0, 0, 0, 0.7);
+    0 0 calc(var(--u) * 7) var(--aura),
+    inset 0 0 0 calc(var(--u) * 0.5) #000,
+    inset 0 0 calc(var(--u) * 6) rgba(0, 0, 0, 0.7);
   transition: box-shadow 0.4s;
 }
 
-/* ---------- 装飾ライト ---------- */
+/* ---------- 左右のLED柱 ---------- */
+
+.pillar {
+  position: absolute;
+  top: calc(var(--u) * 9);
+  bottom: calc(var(--u) * 5);
+  width: calc(var(--u) * 3.6);
+  border-radius: calc(var(--u) * 2);
+  border: calc(var(--u) * 0.45) solid #aeb4bc;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.55), rgba(255, 255, 255, 0.35) 45%, rgba(0, 0, 0, 0.55)),
+    repeating-linear-gradient(180deg,
+      var(--bulb-b) 0 calc(var(--u) * 4),
+      #240408 calc(var(--u) * 4) calc(var(--u) * 5),
+      var(--bulb-a) calc(var(--u) * 5) calc(var(--u) * 9),
+      #240408 calc(var(--u) * 9) calc(var(--u) * 10));
+  box-shadow: 0 0 calc(var(--u) * 2.5) var(--bulb-b);
+  animation: pillar-run calc(var(--bulb-speed) * 1.6) linear infinite;
+}
+.pillar-left { left: calc(var(--u) * 1.6); }
+.pillar-right { right: calc(var(--u) * 1.6); }
+
+/* ---------- マーキー ---------- */
+
+.marquee {
+  position: relative;
+  flex: none;
+  height: calc(var(--u) * 25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 0.8);
+  border: calc(var(--u) * 1) solid transparent;
+  border-radius: calc(var(--u) * 6) calc(var(--u) * 6) calc(var(--u) * 2) calc(var(--u) * 2);
+  background:
+    radial-gradient(ellipse at 50% 30%, #a3121f, #3a040a 60%, #120103) padding-box,
+    var(--chrome) border-box;
+  box-shadow: 0 0 calc(var(--u) * 2.5) var(--aura);
+}
+
+/* ---------- 装飾ライト（マーキーの上下） ---------- */
 
 .lights {
   position: absolute;
-  left: calc(var(--u) * 2.5);
-  right: calc(var(--u) * 2.5);
+  left: calc(var(--u) * 3);
+  right: calc(var(--u) * 3);
   height: calc(var(--u) * 2.2);
   pointer-events: none;
 }
-.lights-top { top: calc(var(--u) * 1.8); }
-.lights-bottom { bottom: calc(var(--u) * 1.4); }
+.lights-top { top: calc(var(--u) * 0.8); }
+.lights-bottom { bottom: calc(var(--u) * 0.6); }
 
 .lights::before,
 .lights::after {
@@ -125,12 +171,12 @@ body::after {
 /* ---------- タイトル ---------- */
 
 .title {
-  position: relative;
-  margin: 0 0 calc(var(--u) * 2.5);
-  font-size: calc(var(--u) * 9);
+  margin: 0;
+  font-size: calc(var(--u) * 10.4);
   font-weight: 900;
   line-height: 1.1;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
   /* 金属の金色 */
   background: linear-gradient(180deg, #fffbe0 0%, var(--gold-light) 20%, var(--gold) 48%, var(--gold-dark) 52%, var(--gold) 75%, var(--gold-light) 100%);
   -webkit-background-clip: text;
@@ -138,21 +184,43 @@ body::after {
   color: transparent;
   -webkit-text-stroke: calc(var(--u) * 0.12) #5a2a00;
   filter:
-    drop-shadow(0 calc(var(--u) * 0.5) 0 #7a0f16)
+    drop-shadow(0 calc(var(--u) * 0.6) 0 #3a0207)
     drop-shadow(0 0 calc(var(--u) * 1.6) rgba(255, 190, 40, 0.75));
   animation: title-pulse 2.4s ease-in-out infinite;
 }
-.title::before,
-.title::after {
-  content: "★";
+
+.subtitle {
+  margin: 0;
+  padding: calc(var(--u) * 0.3) calc(var(--u) * 4);
+  font-size: calc(var(--u) * 3.2);
+  font-weight: 900;
+  letter-spacing: 0.4em;
+  text-indent: 0.4em;
+  color: #1c1206;
+  border-radius: calc(var(--u) * 0.8);
+  border: calc(var(--u) * 0.3) solid #6b4a05;
+  background: linear-gradient(180deg, #fff3bd, var(--gold) 55%, #b98410);
+}
+
+/* ---------- 中央パネル：炎と光の放射 ---------- */
+
+.stage {
   position: relative;
-  top: -0.08em;
-  margin: 0 0.3em;
-  font-size: 0.5em;
-  letter-spacing: 0;
-  color: var(--red);
-  -webkit-text-fill-color: var(--red);
-  -webkit-text-stroke: 0;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--u) * 51);
+  margin-top: calc(var(--u) * 1.5);
+  border-radius: calc(var(--u) * 2.5);
+  border: calc(var(--u) * 0.6) solid var(--gold-dark);
+  background:
+    radial-gradient(ellipse 30% 55% at 12% 108%, #ffd24a, rgba(255, 90, 0, 0.7) 45%, transparent 70%),
+    radial-gradient(ellipse 34% 70% at 50% 112%, #fff1a8, rgba(255, 120, 0, 0.75) 45%, transparent 70%),
+    radial-gradient(ellipse 30% 55% at 88% 108%, #ffd24a, rgba(255, 90, 0, 0.7) 45%, transparent 70%),
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 170, 40, 0.4) 0deg 5deg, transparent 5deg 15deg),
+    radial-gradient(ellipse at 50% 50%, #ff9d1f, #b3140f 48%, #2a0205 90%);
+  box-shadow: inset 0 0 calc(var(--u) * 3) rgba(0, 0, 0, 0.8);
 }
 
 /* ---------- リール ---------- */
@@ -160,9 +228,9 @@ body::after {
 #reels {
   position: relative;
   display: flex;
-  gap: calc(var(--u) * 1.4);
+  gap: calc(var(--u) * 1.3);
   justify-content: center;
-  padding: calc(var(--u) * 1.8);
+  padding: calc(var(--u) * 1.4);
   border-radius: calc(var(--u) * 2.4);
   border: calc(var(--u) * 0.7) solid var(--red-dark);
   background: linear-gradient(180deg, #050102, #1a0408);
@@ -190,8 +258,8 @@ body::after {
 .reel {
   position: relative;
   container-type: size;
-  width: calc(var(--u) * 21.5);
-  height: calc(var(--u) * 28);
+  width: calc(var(--u) * 23.2);
+  height: calc(var(--u) * 39);
   border-radius: calc(var(--u) * 1.2);
   border: calc(var(--u) * 0.5) solid #3b3b3b;
   /* 白いリール面。上下を暗くして円筒っぽく見せる */
@@ -237,7 +305,7 @@ body::after {
 .symbol {
   font-family: Impact, "Arial Black", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
   /* 「7」も「BAR」も同じ大きさ。リール幅に収まる範囲でいちばん大きく */
-  font-size: 46cqw;
+  font-size: 50cqw;
   font-weight: 900;
   line-height: 1;
   letter-spacing: -0.01em;
@@ -254,37 +322,165 @@ body::after {
 /* 止まった瞬間の衝撃（帯が着地するタイミングに合わせる） */
 .reel.is-stopped { animation: reel-hit 0.22s ease-out 0.29s; }
 
-/* ---------- メッセージ（結果・リーチ） ---------- */
+/* ---------- 操作デッキ ---------- */
 
-#message {
-  display: grid;
-  place-items: center;
-  margin: calc(var(--u) * 3) auto 0;
-  min-height: calc(var(--u) * 11);
-  padding: calc(var(--u) * 1.2) calc(var(--u) * 2);
-  font-size: calc(var(--u) * 4.3);
-  font-weight: 900;
-  line-height: 1.25;
-  letter-spacing: 0.04em;
-  color: var(--msg-color);
-  text-shadow:
-    0 0 calc(var(--u) * 1.4) var(--msg-glow),
-    0 calc(var(--u) * 0.25) 0 rgba(0, 0, 0, 0.9);
-  border-radius: calc(var(--u) * 1.6);
-  border: calc(var(--u) * 0.35) solid color-mix(in srgb, var(--msg-color) 55%, #000);
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.85), rgba(40, 6, 12, 0.85));
-  box-shadow: inset 0 0 calc(var(--u) * 2.5) rgba(0, 0, 0, 0.9), 0 0 calc(var(--u) * 2) var(--aura);
-  overflow-wrap: anywhere;
-  transition: color 0.3s, border-color 0.3s;
+.deck {
+  position: relative;
+  flex: none;
+  height: calc(var(--u) * 17);
+  margin-top: calc(var(--u) * 1.2);
+  border-radius: calc(var(--u) * 1.5);
+  border: calc(var(--u) * 0.5) solid #e8ecf0;
+  /* ヘアライン仕上げの金属プレート */
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #d5dae0, #7d848d 45%, #4a5058 80%, #9aa1aa);
+  box-shadow: 0 calc(var(--u) * 0.8) calc(var(--u) * 1.5) rgba(0, 0, 0, 0.6);
 }
 
-/* ---------- 操作説明（控えめ） ---------- */
+/* リールの真下に並べる（間隔はリールのピッチと同じ） */
+.stop-buttons {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 13.5);
+}
+.stop-btn {
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 11);
+  height: calc(var(--u) * 11);
+  border-radius: 50%;
+  font-size: calc(var(--u) * 5);
+  font-weight: 900;
+  color: #d8b9bc;
+  border: calc(var(--u) * 1) solid #cfd5dc;
+  background: radial-gradient(circle at 35% 30%, #8a3a40, #4a0c12 60%, #240406);
+  box-shadow: 0 calc(var(--u) * 0.8) 0 #2b2f34, 0 0 0 calc(var(--u) * 0.4) #30343a;
+}
+
+/* 回っているリールのボタンだけ点灯 */
+#machine:has(.reel[data-index="0"].is-spinning) .stop-btn:nth-child(1),
+#machine:has(.reel[data-index="1"].is-spinning) .stop-btn:nth-child(2),
+#machine:has(.reel[data-index="2"].is-spinning) .stop-btn:nth-child(3) {
+  color: #fff;
+  background: radial-gradient(circle at 35% 30%, #fff6d0, #ff8a2a 45%, #d01016);
+  box-shadow: 0 calc(var(--u) * 0.8) 0 #2b2f34, 0 0 calc(var(--u) * 3) #ff7a1a;
+}
+
+/* レバー：台座から伸びる棒と丸い持ち手。回転中は手前に倒れる */
+.lever {
+  position: absolute;
+  right: calc(var(--u) * 1.2);
+  bottom: calc(var(--u) * 2);
+  width: calc(var(--u) * 7);
+  height: calc(var(--u) * 3);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #15171a 45%, #cfd5dc 55%, #565c64);
+}
+.lever-stick {
+  position: absolute;
+  left: calc(50% - var(--u) * 0.7);
+  bottom: 50%;
+  width: calc(var(--u) * 1.4);
+  height: calc(var(--u) * 9);
+  background: linear-gradient(90deg, #5b626b, #fff 45%, #6b727b);
+  transform-origin: 50% 100%;
+  transition: transform 0.18s ease-out, height 0.18s ease-out;
+}
+.lever-stick::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(var(--u) * -3.4);
+  width: calc(var(--u) * 5);
+  height: calc(var(--u) * 5);
+  margin-left: calc(var(--u) * -2.5);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff9a92, #d0121c 50%, #5a0308);
+}
+#machine:has(.reel.is-spinning) .lever-stick {
+  height: calc(var(--u) * 5);
+  transform: rotate(22deg);
+}
+
+/* ---------- 下部液晶（結果・リーチ） ---------- */
+
+#message {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  margin-top: calc(var(--u) * 2);
+  padding: calc(var(--u) * 2) calc(var(--u) * 5);
+  font-size: calc(var(--u) * 7);
+  font-weight: 900;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: var(--msg-color);
+  text-shadow:
+    0 0 calc(var(--u) * 1.8) var(--msg-glow),
+    0 calc(var(--u) * 0.4) 0 #000,
+    0 0 calc(var(--u) * 0.6) #000;
+  border: calc(var(--u) * 1.1) solid transparent;
+  border-radius: calc(var(--u) * 2.5);
+  /* 赤と黒の斜め分割＋金の帯 */
+  background:
+    linear-gradient(118deg, #8e0d18 0 38%, var(--gold) 38% 39.2%, #0b0506 39.2% 62%, var(--gold-dark) 62% 63.2%, #6d0a13 63.2%) padding-box,
+    var(--chrome) border-box;
+  transition: color 0.3s;
+}
+
+/* 通知書が出ている間は文字だけ透明にする（読み上げ用の文章は残る） */
+#machine:has(.report) #message { color: transparent; text-shadow: none; }
+
+/* 独自モチーフ：放射状の光の中の「単位」の印章 */
+#message::before {
+  content: "単位";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 29);
+  height: calc(var(--u) * 29);
+  transform: translate(-50%, -50%) rotate(-12deg);
+  font-size: calc(var(--u) * 11);
+  letter-spacing: 0;
+  text-shadow: none;
+  color: rgba(255, 214, 90, 0.3);
+  border-radius: 50%;
+  border: calc(var(--u) * 1.6) double rgba(255, 214, 90, 0.3);
+  box-shadow: 0 0 0 calc(var(--u) * 60) transparent;
+  background: repeating-conic-gradient(rgba(255, 214, 90, 0.1) 0deg 8deg, transparent 8deg 20deg);
+}
+
+/* 走査線と画面の内側の影 */
+#message::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0 1px, transparent 1px 3px);
+  box-shadow: inset 0 0 calc(var(--u) * 5) #000;
+  pointer-events: none;
+}
+
+/* ---------- 操作説明（筐体の最下部に控えめに） ---------- */
 
 .help {
-  margin: calc(var(--u) * 1.8) 0 0;
-  font-size: calc(var(--u) * 1.5);
+  flex: none;
+  margin: calc(var(--u) * 1) 0 0;
+  font-size: calc(var(--u) * 2);
   letter-spacing: 0.06em;
-  opacity: 0.55;
+  opacity: 0.6;
 }
 
 /* ---------- 状態ごとの見た目 ---------- */
@@ -301,6 +497,7 @@ body.is-reach {
 }
 body.is-reach #machine { animation: shake 0.18s linear infinite; }
 body.is-reach #message { animation: reach-flash 0.4s ease-in-out infinite; }
+body.is-reach .stage { animation: stage-heat 0.5s ease-in-out infinite; }
 body.is-reach #reels { box-shadow: 0 0 0 calc(var(--u) * 0.45) var(--gold), 0 0 calc(var(--u) * 6) #ff2a1a, inset 0 calc(var(--u) * 0.8) calc(var(--u) * 2) #000; }
 body.is-reach::before { animation-duration: 6s; }
 /* まだ回っているリールを目立たせる */
@@ -325,6 +522,7 @@ body.is-pass {
 }
 body.is-pass #message { animation: pass-pop 0.9s ease-in-out infinite; }
 body.is-pass .title { animation-duration: 0.8s; }
+body.is-pass .stage { animation: stage-heat 0.9s ease-in-out infinite; }
 body.is-pass::before {
   animation-duration: 8s;
   background: repeating-conic-gradient(from 0deg, rgba(255, 235, 140, 0.3) 0deg 8deg, transparent 8deg 22deg);
@@ -344,21 +542,28 @@ body.is-fail {
   background-color: #000;
 }
 body.is-fail::before { opacity: 0.2; animation-duration: 90s; }
+/* filter は使わない（通知書が中に入っているので重なり順が崩れる） */
+body.is-fail .stage {
+  border-color: #3a3f4a;
+  background: radial-gradient(ellipse at 50% 50%, #343a4a, #12141c 55%, #050507 90%);
+}
 body.is-fail .title { filter: grayscale(0.7) brightness(0.7) drop-shadow(0 calc(var(--u) * 0.5) 0 #000); animation: none; }
 body.is-fail .reel { filter: grayscale(0.6) brightness(0.8); }
 body.is-fail #message { animation: fail-flicker 2.2s linear infinite; }
 body.is-fail .lights { animation: fail-flicker 1.3s linear infinite; }
+body.is-fail .pillar { animation: fail-flicker 1.7s linear infinite; }
 
 /* ---------- 成績通知書 ---------- */
 
-/* top は指定しない：DOM 上の位置（リールの直下）にそのまま重なる */
+/* 中央パネル（.stage）のすぐ下、デッキと液晶に重ねる。リールは隠れない */
 .report {
   position: absolute;
-  left: calc(var(--u) * 2);
-  right: calc(var(--u) * 2);
+  left: calc(var(--u) * 1);
+  right: calc(var(--u) * 1);
+  top: 100%;
   z-index: 6;
-  margin-top: calc(var(--u) * 1.6);
-  padding: calc(var(--u) * 1.2) calc(var(--u) * 3) calc(var(--u) * 1.6);
+  margin-top: calc(var(--u) * -1.5);
+  padding: calc(var(--u) * 2) calc(var(--u) * 4) calc(var(--u) * 2.5);
   color: #2a2118;
   text-align: left;
   border-radius: calc(var(--u) * 0.6);
@@ -373,15 +578,15 @@ body.is-fail .lights { animation: fail-flicker 1.3s linear infinite; }
 
 .report-head {
   text-align: center;
-  font-size: calc(var(--u) * 2);
+  font-size: calc(var(--u) * 3);
   font-weight: 700;
   letter-spacing: 0.6em;
   text-indent: 0.6em;
 }
 .report-verdict {
-  font-size: calc(var(--u) * 11);
+  font-size: calc(var(--u) * 12);
   font-weight: 900;
-  line-height: 1.15;
+  line-height: 1.2;
   letter-spacing: 0.08em;
   white-space: nowrap;
   color: #c4161c;
@@ -390,7 +595,7 @@ body.is-fail .lights { animation: fail-flicker 1.3s linear infinite; }
   display: grid;
   grid-template-columns: 1fr auto auto;
   column-gap: calc(var(--u) * 2.5);
-  font-size: calc(var(--u) * 2.1);
+  font-size: calc(var(--u) * 3.1);
   font-weight: 700;
 }
 .report-row {
@@ -406,16 +611,16 @@ body.is-fail .lights { animation: fail-flicker 1.3s linear infinite; }
 
 .report-stamp {
   position: absolute;
-  right: calc(var(--u) * 4);
-  top: calc(var(--u) * 1.8);
-  width: calc(var(--u) * 15);
-  height: calc(var(--u) * 15);
+  right: calc(var(--u) * 3);
+  top: calc(var(--u) * 3);
+  width: calc(var(--u) * 18);
+  height: calc(var(--u) * 18);
   display: grid;
   place-items: center;
-  border: calc(var(--u) * 0.8) double #d4141c;
+  border: calc(var(--u) * 1) double #d4141c;
   border-radius: 50%;
   color: #d4141c;
-  font-size: calc(var(--u) * 5.4);
+  font-size: calc(var(--u) * 7);
   font-weight: 900;
   transform: rotate(-14deg);
   opacity: 0.9;
@@ -524,13 +729,24 @@ body.is-fail .report-verdict { color: #9c0d12; }
 }
 
 @keyframes reach-flash {
-  0%, 100% { transform: scale(1); filter: brightness(1); }
-  50% { transform: scale(1.04); filter: brightness(1.5); }
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.6); }
 }
 
 @keyframes pass-pop {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.07); }
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.45); }
+}
+
+/* 中央パネルは影だけ脈打たせる（filter を使うと通知書の重なり順が崩れる） */
+@keyframes stage-heat {
+  0%, 100% { box-shadow: inset 0 0 calc(var(--u) * 3) rgba(0, 0, 0, 0.8), 0 0 calc(var(--u) * 1) var(--aura); }
+  50% { box-shadow: inset 0 0 calc(var(--u) * 1) rgba(255, 220, 120, 0.8), 0 0 calc(var(--u) * 5) var(--aura); }
+}
+
+/* 柱の光が下へ流れる（縞の1周期ぶん） */
+@keyframes pillar-run {
+  to { background-position: 0 0, 0 calc(var(--u) * 10); }
 }
 
 @keyframes fail-flicker {
@@ -545,6 +761,8 @@ body.is-fail .report-verdict { color: #9c0d12; }
 @media (prefers-reduced-motion: reduce) {
   body::before,
   .title,
+  .stage,
+  .pillar,
   #machine,
   #message,
   .reel,
@@ -555,6 +773,7 @@ body.is-fail .report-verdict { color: #9c0d12; }
   .fx-pass::before { display: none; }
   .reel.is-spinning .strip { filter: none; }
   body.is-reach .reel.is-spinning { box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
+  .lever-stick { transition: none; }
   .lights::before,
   .lights::after { animation-duration: 3s !important; }
 }
