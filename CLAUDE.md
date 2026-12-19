@@ -5,7 +5,7 @@
 ## 体制
 
 - 2人で開発する。担当はファイル単位で分ける。触るファイルが被らないことが最優先。
-- 主（A・バックエンド主体：抽選・入力・状態管理・結果データ）
+- NEW（A・バックエンド主体：抽選・入力・状態管理・結果データ）
   - `js/lottery.js` `js/game.js` `js/input.js` `js/mock-view.js` `js/config.js`
 - トカゲ（B・フロントエンド全体：筐体・リール・レバー/ボタン・当たり演出・背景・結果画面・画面全体の組み立て）
   - `js/view.js` `js/reel.js` `js/effects.js` `js/sound.js` `css/style.css` `index.html`
