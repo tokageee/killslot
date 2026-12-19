@@ -3,7 +3,7 @@
 window.Killslot = window.Killslot || {};
 
 Killslot.effects = (function () {
-  const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail', 'is-book', 'is-attend', 'is-retest'];
+  const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail', 'is-book', 'is-attend', 'is-retest', 'is-miss'];
   const CARD_DELAY_MS = 450; // 3 本目の着地を見せてから通知書を出す（ゲームの進行は待たせない）
   const CONFETTI_COUNT = 90;
   const CONFETTI_COLORS = ['#ffd24a', '#fff1a8', '#f4c430', '#ff4b3e', '#ffffff'];
@@ -25,7 +25,7 @@ Killslot.effects = (function () {
       grade: 'F',
       judge: '不合格',
       stamp: '落単',
-      comment: 'BARは出席に数えません。来年またお会いしましょう。',
+      comment: '落単は出席に数えません。来年またお会いしましょう。',
     },
     // ここから小役（small: 通知書も演出も控えめ）
     BOOK3: {
@@ -57,6 +57,18 @@ Killslot.effects = (function () {
       judge: '再試験',
       stamp: '再',
       comment: 'まだ終わっていません。次の1回に期待。',
+    },
+    // 遊戯で一番多い外れ。小役よりさらに控えめ（quiet: 画面全体の演出なし）
+    MISS: {
+      small: true,
+      quiet: true,
+      state: 'is-miss',
+      message: 'はずれ…評価C',
+      verdict: 'C評価',
+      grade: 'C',
+      judge: 'はずれ',
+      stamp: 'C',
+      comment: '…はずれ。次へいこう。',
     },
   };
 
@@ -151,7 +163,7 @@ Killslot.effects = (function () {
         timer = null;
         // #reels の直後に置く（リールを隠さず、すぐ下に重ねて表示する）
         document.getElementById('reels').after(buildCard(data));
-        document.body.appendChild(buildFx(data));
+        if (!data.quiet) document.body.appendChild(buildFx(data));
       }, CARD_DELAY_MS);
     },
     clear() {

@@ -9,7 +9,7 @@ Killslot.reels = (function () {
   // 帯に並ぶ順番（この 1 周を繰り返す）
   const SYMBOLS = ['7', 'BOOK', 'BAR', 'ATTEND', 'RETEST'];
   // リール面に描く文字（ここに無い絵柄は文字列をそのまま出す）
-  const GLYPHS = { BOOK: '本', ATTEND: '出', RETEST: '再' };
+  const GLYPHS = { BAR: '落単', BOOK: '本', ATTEND: '出', RETEST: '再' };
   const IDLE = ['7', '7', '?'];
 
   const CELL = 46;           // 1 コマの高さ（リール窓に対する %）。style.css の .strip .symbol と合わせる

@@ -229,6 +229,13 @@ Killslot.sound = (function () {
       });
       stamp(now + STAMP_S, 0.35);
     },
+
+    // はずれ（C評価）：短く低い音と、ごく軽いスタンプ
+    miss(now) {
+      stopForResult();
+      tone('result', now + CARD_S, { freq: 196, to: 165, dur: 0.22, vol: 0.3, type: 'triangle', attack: 0.01 });
+      stamp(now + STAMP_S, 0.18);
+    },
   };
 
   function stamp(at, vol) {

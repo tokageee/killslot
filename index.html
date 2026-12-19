@@ -20,6 +20,14 @@
       <div class="lights lights-bottom" aria-hidden="true"></div>
     </header>
 
+    <!-- モード選択（view.js がクリックと G キーを扱う） -->
+    <nav id="modebar" class="modebar is-choosing" aria-label="モード選択">
+      <button type="button" data-mode="oneshot" aria-pressed="true">一発勝負</button>
+      <button type="button" data-mode="play" aria-pressed="false">遊戯</button>
+      <span class="mode-key">Gキーで切替</span>
+      <span id="mode-notice" role="status"></span>
+    </nav>
+
     <!-- 再試験チャンス中の札（effects.js が出し入れする） -->
     <p id="retest" class="retest-badge" role="status" hidden>再試験チャンス中</p>
 
@@ -45,6 +53,14 @@
 
     <!-- 4. 下部液晶。B: effects.js がリーチ演出と結果を出す -->
     <section id="message" aria-live="polite">スペースキーでレバーを引く</section>
+
+    <!-- 遊戯HUD（遊戯モードのときだけ表示） -->
+    <dl id="hud" class="hud" hidden>
+      <div class="hud-cell"><dt>メダル</dt><dd id="hud-medals">0</dd></div>
+      <div class="hud-cell"><dt>ゲーム数</dt><dd id="hud-games">0</dd></div>
+      <div class="hud-cell hud-art"><dt>ART</dt><dd id="hud-art">―</dd></div>
+      <div class="hud-cell hud-ceiling"><dt>天井まで</dt><dd id="hud-ceiling">0G</dd></div>
+    </dl>
 
     <p class="help">スペース：レバー ／ 1・2・3：リールを止める</p>
   </main>
@@ -75,6 +91,10 @@
     <button data-call="showResult" data-args='["BOOK3"]'>showResult('BOOK3')</button>
     <button data-call="showResult" data-args='["ATTEND3"]'>showResult('ATTEND3')</button>
     <button data-call="showResult" data-args='["RETEST3"]'>showResult('RETEST3')</button>
+    <button data-call="showResult" data-args='["MISS"]'>showResult('MISS')</button>
+    <button data-call="showHud" data-args='[{"mode":"play","medals":97,"games":12,"artLeft":0,"ceilingLeft":38,"retestBonus":false,"refills":0}]'>showHud(遊戯)</button>
+    <button data-call="showHud" data-args='[{"mode":"play","medals":130,"games":45,"artLeft":7,"ceilingLeft":5,"retestBonus":true,"refills":1}]'>showHud(ART・天井間近)</button>
+    <button data-call="showHud" data-args='[{"mode":"oneshot","medals":100,"games":0,"artLeft":0,"ceilingLeft":50,"retestBonus":false,"refills":0}]'>showHud(一発勝負)</button>
     <button data-call="reset">reset()</button>
   </aside>
 
