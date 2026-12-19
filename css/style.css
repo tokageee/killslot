@@ -1,9 +1,27 @@
+/* 単位スロット：筐体デザイン（テーマ「見世物」）
+   サイズはすべて --u（画面幅と高さの小さい方に合わせた単位）で決めるので、
+   16:9 の大画面でも、窓を縮めても同じ形のまま拡大縮小する。 */
+
 :root {
-  --bg: #111;
+  --u: min(1vw, 1.17vh);
+
+  --bg: #12040a;
+  --bg-glow: #5a0f1c;
   --panel: #1d1d1d;
-  --fg: #f5f5f5;
+  --fg: #fff6e0;
   --gold: #f4c430;
+  --gold-light: #fff1a8;
+  --gold-dark: #9a6a08;
   --red: #e53935;
+  --red-dark: #7a0f16;
+
+  /* 状態で切り替わる色（body.is-* で上書き） */
+  --bulb-a: #fff1a8;
+  --bulb-b: #ff4b3e;
+  --bulb-speed: 1s;
+  --aura: rgba(244, 196, 48, 0.35);
+  --msg-color: var(--gold-light);
+  --msg-glow: rgba(244, 196, 48, 0.7);
 }
 
 * { box-sizing: border-box; }
@@ -13,50 +31,402 @@ body {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: var(--bg);
+  position: relative;
+  overflow-x: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 38%, var(--bg-glow) 0%, var(--bg) 62%, #000 100%);
   color: var(--fg);
-  font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  transition: background-color 0.4s;
 }
 
-#machine { text-align: center; }
+/* 背後で回るスポットライト */
+body::before {
+  content: "";
+  position: fixed;
+  left: 50%;
+  top: 45%;
+  width: 220vmax;
+  height: 220vmax;
+  margin: -110vmax 0 0 -110vmax;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 220, 120, 0.13) 0deg 7deg,
+    transparent 7deg 24deg
+  );
+  animation: rays 40s linear infinite;
+  z-index: -1;
+  pointer-events: none;
+}
 
-.title { font-size: 3rem; margin: 0 0 1.5rem; letter-spacing: 0.1em; }
+/* 周辺を暗くして筐体を浮かせる */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.75) 100%);
+  z-index: -1;
+  pointer-events: none;
+}
 
-#reels { display: flex; gap: 1rem; justify-content: center; }
+/* ---------- 筐体 ---------- */
+
+#machine {
+  position: relative;
+  width: calc(var(--u) * 80);
+  padding: calc(var(--u) * 6.5) calc(var(--u) * 4.5) calc(var(--u) * 5);
+  margin: calc(var(--u) * 2) 0;
+  text-align: center;
+  border: calc(var(--u) * 1.2) solid transparent;
+  border-radius: calc(var(--u) * 4);
+  background:
+    linear-gradient(180deg, #3a0a14 0%, #1c0509 45%, #2c070e 100%) padding-box,
+    linear-gradient(135deg, var(--gold-light), var(--gold) 25%, var(--gold-dark) 50%, var(--gold) 75%, var(--gold-light)) border-box;
+  box-shadow:
+    0 0 calc(var(--u) * 6) var(--aura),
+    0 calc(var(--u) * 2.5) calc(var(--u) * 5) rgba(0, 0, 0, 0.8),
+    inset 0 0 calc(var(--u) * 5) rgba(0, 0, 0, 0.7);
+  transition: box-shadow 0.4s;
+}
+
+/* ---------- 装飾ライト ---------- */
+
+.lights {
+  position: absolute;
+  left: calc(var(--u) * 2.5);
+  right: calc(var(--u) * 2.5);
+  height: calc(var(--u) * 2.2);
+  pointer-events: none;
+}
+.lights-top { top: calc(var(--u) * 1.8); }
+.lights-bottom { bottom: calc(var(--u) * 1.4); }
+
+.lights::before,
+.lights::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat-x;
+  background-size: calc(var(--u) * 4.4) 100%;
+  background-position: 0 50%;
+  animation: bulb var(--bulb-speed) steps(1, end) infinite;
+}
+.lights::before {
+  background-image: radial-gradient(circle, var(--bulb-a) 0 24%, color-mix(in srgb, var(--bulb-a) 40%, transparent) 36%, transparent 62%);
+}
+.lights::after {
+  background-image: radial-gradient(circle, var(--bulb-b) 0 24%, color-mix(in srgb, var(--bulb-b) 40%, transparent) 36%, transparent 62%);
+  background-position: calc(var(--u) * 2.2) 50%;
+  animation-delay: calc(var(--bulb-speed) / -2);
+}
+.lights-bottom::before { animation-direction: reverse; }
+
+/* ---------- タイトル ---------- */
+
+.title {
+  position: relative;
+  margin: 0 0 calc(var(--u) * 2.5);
+  font-size: calc(var(--u) * 9);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  /* 金属の金色 */
+  background: linear-gradient(180deg, #fffbe0 0%, var(--gold-light) 20%, var(--gold) 48%, var(--gold-dark) 52%, var(--gold) 75%, var(--gold-light) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: calc(var(--u) * 0.12) #5a2a00;
+  filter:
+    drop-shadow(0 calc(var(--u) * 0.5) 0 #7a0f16)
+    drop-shadow(0 0 calc(var(--u) * 1.6) rgba(255, 190, 40, 0.75));
+  animation: title-pulse 2.4s ease-in-out infinite;
+}
+.title::before,
+.title::after {
+  content: "★";
+  position: relative;
+  top: -0.08em;
+  margin: 0 0.3em;
+  font-size: 0.5em;
+  letter-spacing: 0;
+  color: var(--red);
+  -webkit-text-fill-color: var(--red);
+  -webkit-text-stroke: 0;
+}
+
+/* ---------- リール ---------- */
+
+#reels {
+  position: relative;
+  display: flex;
+  gap: calc(var(--u) * 1.4);
+  justify-content: center;
+  padding: calc(var(--u) * 1.8);
+  border-radius: calc(var(--u) * 2.4);
+  border: calc(var(--u) * 0.7) solid var(--red-dark);
+  background: linear-gradient(180deg, #050102, #1a0408);
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.45) var(--gold),
+    0 0 calc(var(--u) * 3) rgba(229, 57, 53, 0.55),
+    inset 0 calc(var(--u) * 0.8) calc(var(--u) * 2) #000;
+}
+
+/* 当たりライン（中央の赤線） */
+#reels::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--u) * 0.5);
+  right: calc(var(--u) * 0.5);
+  top: 50%;
+  height: calc(var(--u) * 0.45);
+  margin-top: calc(var(--u) * -0.22);
+  background: linear-gradient(90deg, transparent, var(--red) 12%, var(--red) 88%, transparent);
+  box-shadow: 0 0 calc(var(--u) * 1.2) var(--red);
+  opacity: 0.55;
+  pointer-events: none;
+}
 
 .reel {
-  width: 160px;
-  height: 200px;
-  display: grid;
-  place-items: center;
-  background: var(--panel);
-  border: 4px solid #444;
-  border-radius: 12px;
-  font-size: 5rem;
-  font-weight: bold;
+  position: relative;
+  container-type: size;
+  width: calc(var(--u) * 21.5);
+  height: calc(var(--u) * 28);
+  border-radius: calc(var(--u) * 1.2);
+  border: calc(var(--u) * 0.5) solid #3b3b3b;
+  /* 白いリール面。上下を暗くして円筒っぽく見せる */
+  background:
+    linear-gradient(180deg,
+      rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.12) 18%,
+      rgba(255, 255, 255, 0.5) 38%, rgba(255, 255, 255, 0) 50%,
+      rgba(0, 0, 0, 0.12) 82%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(90deg, #cfcfcf 0%, #fff 14%, #fff 86%, #cfcfcf 100%);
+  box-shadow: inset 0 0 calc(var(--u) * 2) rgba(0, 0, 0, 0.45);
+  font-weight: 900;
   overflow: hidden;
 }
 
-#message { margin-top: 1.5rem; font-size: 1.8rem; min-height: 2.4em; }
+/* 円筒の陰影（絵柄の上にかぶせる） */
+.reel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg,
+    rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.1) 24%, transparent 40%,
+    transparent 60%, rgba(0, 0, 0, 0.1) 76%, rgba(0, 0, 0, 0.6) 100%);
+  pointer-events: none;
+}
 
-.help { opacity: 0.6; }
+/* 縦に流れるリール帯（中身は reel.js が作る） */
+.strip {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.reel.is-spinning .strip { filter: blur(calc(var(--u) * 0.35)); }
 
-/* 状態ごとの見た目（B が育てる） */
-body.is-reach #message { color: var(--gold); }
-body.is-pass #message { color: var(--gold); }
-body.is-fail { background: #000; }
-body.is-fail #message { color: var(--red); }
+.strip .symbol {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 46%; /* reel.js の CELL と合わせる */
+  display: grid;
+  place-items: center;
+}
+
+.symbol {
+  font-family: Impact, "Arial Black", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
+  /* 「7」も「BAR」も同じ大きさ。リール幅に収まる範囲でいちばん大きく */
+  font-size: 46cqw;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--red);
+  -webkit-text-stroke: calc(var(--u) * 0.18) #4a0508;
+  paint-order: stroke fill;
+  text-shadow:
+    0 calc(var(--u) * 0.35) 0 #4a0508,
+    0 0 calc(var(--u) * 1.2) rgba(229, 57, 53, 0.45);
+}
+
+/* 止まった瞬間の衝撃（帯が着地するタイミングに合わせる） */
+.reel.is-stopped { animation: reel-hit 0.22s ease-out 0.34s; }
+
+/* ---------- メッセージ（結果・リーチ） ---------- */
+
+#message {
+  display: grid;
+  place-items: center;
+  margin: calc(var(--u) * 3) auto 0;
+  min-height: calc(var(--u) * 11);
+  padding: calc(var(--u) * 1.2) calc(var(--u) * 2);
+  font-size: calc(var(--u) * 4.3);
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+  color: var(--msg-color);
+  text-shadow:
+    0 0 calc(var(--u) * 1.4) var(--msg-glow),
+    0 calc(var(--u) * 0.25) 0 rgba(0, 0, 0, 0.9);
+  border-radius: calc(var(--u) * 1.6);
+  border: calc(var(--u) * 0.35) solid color-mix(in srgb, var(--msg-color) 55%, #000);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.85), rgba(40, 6, 12, 0.85));
+  box-shadow: inset 0 0 calc(var(--u) * 2.5) rgba(0, 0, 0, 0.9), 0 0 calc(var(--u) * 2) var(--aura);
+  overflow-wrap: anywhere;
+  transition: color 0.3s, border-color 0.3s;
+}
+
+/* ---------- 操作説明（控えめ） ---------- */
+
+.help {
+  margin: calc(var(--u) * 1.8) 0 0;
+  font-size: calc(var(--u) * 1.5);
+  letter-spacing: 0.06em;
+  opacity: 0.55;
+}
+
+/* ---------- 状態ごとの見た目 ---------- */
+
+/* リーチ：赤く、せわしなく点滅 */
+body.is-reach {
+  --bulb-a: #ff4b3e;
+  --bulb-b: #ffd24a;
+  --bulb-speed: 0.22s;
+  --bg-glow: #8a0f1a;
+  --aura: rgba(255, 60, 40, 0.75);
+  --msg-color: #ff6a5c;
+  --msg-glow: rgba(255, 60, 40, 0.9);
+}
+body.is-reach #machine { animation: shake 0.18s linear infinite; }
+body.is-reach #message { animation: reach-flash 0.4s ease-in-out infinite; }
+body.is-reach #reels { box-shadow: 0 0 0 calc(var(--u) * 0.45) var(--gold), 0 0 calc(var(--u) * 6) #ff2a1a, inset 0 calc(var(--u) * 0.8) calc(var(--u) * 2) #000; }
+body.is-reach::before { animation-duration: 6s; }
+/* まだ回っているリールを目立たせる */
+body.is-reach .reel.is-spinning {
+  z-index: 1;
+  border-color: var(--gold-light);
+  animation: reach-reel 0.36s ease-in-out infinite;
+}
+body.is-reach .reel.is-spinning::after {
+  background: linear-gradient(180deg, rgba(255, 40, 20, 0.55), transparent 35%, transparent 65%, rgba(255, 40, 20, 0.55));
+}
+
+/* 単位取得：金色が弾ける */
+body.is-pass {
+  --bulb-a: #fff6b0;
+  --bulb-b: #ffb300;
+  --bulb-speed: 0.35s;
+  --bg-glow: #8a6a00;
+  --aura: rgba(255, 215, 60, 0.95);
+  --msg-color: #ffe27a;
+  --msg-glow: rgba(255, 220, 80, 1);
+}
+body.is-pass #message { animation: pass-pop 0.9s ease-in-out infinite; }
+body.is-pass .title { animation-duration: 0.8s; }
+body.is-pass::before {
+  animation-duration: 8s;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 235, 140, 0.3) 0deg 8deg, transparent 8deg 22deg);
+}
+body.is-pass .reel { box-shadow: inset 0 0 calc(var(--u) * 2) rgba(0, 0, 0, 0.3), 0 0 calc(var(--u) * 2.5) #ffd24a; }
+
+/* 落単：暗く沈み、ライトがチカチカ切れかける */
+body.is-fail {
+  --bulb-a: #5b6a8a;
+  --bulb-b: #7a0f16;
+  --bulb-speed: 1.7s;
+  --bg: #000;
+  --bg-glow: #14161f;
+  --aura: rgba(90, 110, 160, 0.4);
+  --msg-color: #ff3b3b;
+  --msg-glow: rgba(255, 30, 30, 0.8);
+  background-color: #000;
+}
+body.is-fail::before { opacity: 0.2; animation-duration: 90s; }
+body.is-fail .title { filter: grayscale(0.7) brightness(0.7) drop-shadow(0 calc(var(--u) * 0.5) 0 #000); animation: none; }
+body.is-fail .reel { filter: grayscale(0.6) brightness(0.8); }
+body.is-fail #message { animation: fail-flicker 2.2s linear infinite; }
+body.is-fail .lights { animation: fail-flicker 1.3s linear infinite; }
+
+/* ---------- アニメーション ---------- */
+
+@keyframes rays { to { transform: rotate(360deg); } }
+
+@keyframes bulb {
+  0%, 49.9% { opacity: 1; }
+  50%, 100% { opacity: 0.12; }
+}
+
+@keyframes title-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.025); }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(calc(var(--u) * -0.25), calc(var(--u) * 0.15)); }
+  75% { transform: translate(calc(var(--u) * 0.25), calc(var(--u) * -0.15)); }
+}
+
+@keyframes reel-hit {
+  0% { transform: translateY(0); filter: brightness(1.5); }
+  35% { transform: translateY(calc(var(--u) * 0.6)); }
+  70% { transform: translateY(calc(var(--u) * -0.2)); }
+  100% { transform: translateY(0); filter: brightness(1); }
+}
+
+@keyframes reach-reel {
+  0%, 100% { transform: scale(1.02); box-shadow: 0 0 calc(var(--u) * 1.5) var(--gold); }
+  50% { transform: scale(1.07); box-shadow: 0 0 calc(var(--u) * 4.5) #ff2a1a, 0 0 calc(var(--u) * 2) var(--gold-light); }
+}
+
+@keyframes reach-flash {
+  0%, 100% { transform: scale(1); filter: brightness(1); }
+  50% { transform: scale(1.04); filter: brightness(1.5); }
+}
+
+@keyframes pass-pop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07); }
+}
+
+@keyframes fail-flicker {
+  0%, 100% { opacity: 1; }
+  8% { opacity: 0.35; }
+  12% { opacity: 1; }
+  55% { opacity: 1; }
+  58% { opacity: 0.2; }
+  62% { opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  .title,
+  #machine,
+  #message,
+  .reel { animation: none !important; }
+  .reel.is-spinning .strip { filter: none; }
+  body.is-reach .reel.is-spinning { box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
+  .lights::before,
+  .lights::after { animation-duration: 3s !important; }
+}
+
+/* ---------- 開発用パネル（?debug）。筐体より前に出す ---------- */
 
 #debug {
   position: fixed;
   right: 8px;
   bottom: 8px;
+  z-index: 1000;
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 8px;
   background: #222;
+  color: #f5f5f5;
   border: 1px solid #555;
   font-size: 12px;
 }
+#debug[hidden] { display: none; }
 #debug button { font: inherit; }
