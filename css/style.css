@@ -660,14 +660,44 @@ body.mode-play .marquee {
 }
 body.mode-play #message { font-size: calc(var(--u) * 5.6); }
 
+/* 遊戯の状態ごとの筐体色（通常は上の青紫のまま） */
+body.mode-play.play-bonus #machine {
+  background:
+    linear-gradient(90deg, #7a1408 0%, #200703 9%, #260905 50%, #200703 91%, #7a1408 100%) padding-box,
+    linear-gradient(135deg, #fff0c2, #ff8a1f 25%, #a51d0c 50%, #ff8a1f 75%, #fff0c2) border-box;
+}
+body.mode-play.play-bonus .marquee { background: radial-gradient(ellipse at 50% 30%, #c43a0e, #4a0f04 60%, #1a0401) padding-box, var(--chrome) border-box; }
+body.mode-play.play-kyoto #machine {
+  background:
+    linear-gradient(90deg, #06583f 0%, #031812 9%, #041c15 50%, #031812 91%, #06583f 100%) padding-box,
+    linear-gradient(135deg, #e0fff2, #2ee6a0 25%, #0b6e4c 50%, #2ee6a0 75%, #e0fff2) border-box;
+}
+body.mode-play.play-kyoto .marquee { background: radial-gradient(ellipse at 50% 30%, #0f8a62, #043526 60%, #01120c) padding-box, var(--chrome) border-box; }
+body.mode-play.play-kakusei #machine {
+  background:
+    linear-gradient(90deg, #7a0a6a 0%, #21031d 9%, #280424 50%, #21031d 91%, #7a0a6a 100%) padding-box,
+    linear-gradient(135deg, #fff6c9, #ff3fd2 25%, #ffd24a 50%, #ff3fd2 75%, #fff6c9) border-box;
+  animation: hud-flash 1.2s ease-in-out infinite;
+}
+body.mode-play.play-kakusei .marquee { background: radial-gradient(ellipse at 50% 30%, #b3129a, #42063a 60%, #170214) padding-box, var(--chrome) border-box; }
+body.play-bonus .subtitle { letter-spacing: 0.02em; white-space: nowrap; }
+
+/* 状態の出来事（通知書なし） */
+body.is-stbonus { --msg-color: #fff1a8; --msg-glow: rgba(255, 210, 74, 0.95); --bulb-speed: 0.25s; }
+body.is-stbonus #message { white-space: pre-line; text-align: center; }
+body.is-stbonus #message { animation: pass-pop 0.6s ease-in-out 3; }
+body.is-cyclemiss { --msg-color: #c4c9d8; --msg-glow: rgba(140, 146, 170, 0.6); }
+body.is-cyclemiss #message { animation: fail-flicker 1.2s linear 1; }
+
 /* ---------- 遊戯HUD ---------- */
 
 .hud {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: calc(var(--u) * 1);
-  height: calc(var(--u) * 8);
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: calc(var(--u) * 0.8);
+  height: calc(var(--u) * 13);
   margin: calc(var(--u) * 0.8) 0 0;
 }
 .hud[hidden] { display: none; }
@@ -682,22 +712,18 @@ body.mode-play #message { font-size: calc(var(--u) * 5.6); }
 .hud dt { font-size: calc(var(--u) * 1.9); line-height: 1.2; opacity: 0.75; }
 .hud dd {
   margin: 0;
-  font-size: calc(var(--u) * 3.8);
+  font-size: calc(var(--u) * 3.3);
   font-weight: 900;
   line-height: 1.15;
+  text-align: center;
   white-space: nowrap;
   color: #8ff0ff;
   font-variant-numeric: tabular-nums;
 }
-.hud.is-art .hud-art {
-  border-color: #fff;
-  background: linear-gradient(180deg, #ffb300, #c4161c);
-  animation: hud-flash 0.6s ease-in-out infinite;
-}
-.hud.is-art .hud-art dd { color: #fff; }
-.hud.is-art .hud-art dt { opacity: 1; }
-.hud.is-near .hud-ceiling { border-color: #ff4b3e; animation: hud-flash 0.8s ease-in-out infinite; }
-.hud.is-near .hud-ceiling dd { color: #ff7a6e; }
+.hud-state dd { color: #fff; }
+body.play-bonus .hud-state { border-color: #ffd24a; background: linear-gradient(180deg, #ff8a1f, #a51d0c); }
+body.play-kyoto .hud-state { border-color: #baffe4; background: linear-gradient(180deg, #1fb57f, #064a33); }
+body.play-kakusei .hud-state { border-color: #fff; background: linear-gradient(180deg, #ff3fd2, #7a0a6a); animation: hud-flash 0.6s ease-in-out infinite; }
 
 /* ---------- 成績通知書 ---------- */
 
@@ -787,6 +813,13 @@ body.is-fail .report {
   animation-timing-function: ease-in;
 }
 body.is-fail .report-verdict { color: #9c0d12; }
+
+/* 状態遷移の通知書：見出しが長いので一回り小さく */
+.report.is-transition .report-verdict { font-size: calc(var(--u) * 7.2); line-height: 1.8; letter-spacing: 0.04em; }
+.report.is-transition.is-start { box-shadow: 0 0 0 calc(var(--u) * 0.6) #ffb300, 0 0 calc(var(--u) * 5) #ffb300; }
+.report.is-transition.is-start .report-verdict { color: #a3300a; }
+.report.is-transition.is-end .report-verdict { color: #33415f; }
+.report.is-transition.is-end .report-stamp { color: #33415f; border-color: #33415f; }
 
 /* 合格の光と紙吹雪／落単の暗幕（通知書より後ろ、筐体より手前） */
 .fx {
@@ -936,7 +969,8 @@ body.is-fail .report-verdict { color: #9c0d12; }
   .fx::before { animation: none !important; }
   .fx-pass::before { display: none; }
   .reel.is-spinning .strip { filter: none; }
-  .hud.is-art .hud-art, .hud.is-near .hud-ceiling { animation: none !important; }
+  body.play-kakusei .hud-state, body.mode-play.play-kakusei #machine,
+  body.is-stbonus #message, body.is-cyclemiss #message { animation: none !important; }
   body.is-reach .reel.is-spinning { box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
   .lever-stick { transition: none; }
   .lights::before,
@@ -975,6 +1009,8 @@ body.is-fail .report-verdict { color: #9c0d12; }
   color: #f5f5f5;
   border: 1px solid #555;
   font-size: 12px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 #debug strong { grid-column: 1 / -1; }
 #debug[hidden] { display: none; }

@@ -228,6 +228,39 @@ Killslot.sound = (function () {
       stopForResult();
       tone('result', now, { freq: 196, to: 165, dur: 0.16, vol: 0.3, type: 'triangle', attack: 0.01 });
     },
+
+    // 状態の突入：短いファンファーレ＋スタンプ
+    shiftStart(now) {
+      stopForResult();
+      const at = now + CARD_S;
+      [523, 659, 784, 1047].forEach((freq, i) => {
+        tone('result', at + i * 0.08, { freq, dur: i === 3 ? 0.45 : 0.1, vol: 0.2, type: 'square', attack: 0.01 });
+      });
+      stamp(now + STAMP_S, 0.5);
+    },
+
+    // 状態の終了：下がる2音＋軽いスタンプ
+    shiftEnd(now) {
+      stopForResult();
+      const at = now + CARD_S;
+      tone('result', at, { freq: 523, dur: 0.18, vol: 0.22, type: 'triangle' });
+      tone('result', at + 0.18, { freq: 392, dur: 0.4, vol: 0.22, type: 'triangle' });
+      stamp(now + STAMP_S, 0.3);
+    },
+
+    // STボーナス：すぐ鳴る上昇音
+    stBonus(now) {
+      stopForResult();
+      [784, 988, 1175, 1568].forEach((freq, i) => {
+        tone('result', now + i * 0.06, { freq, dur: i === 3 ? 0.25 : 0.07, vol: 0.18, type: 'square', attack: 0.01 });
+      });
+    },
+
+    // 周期スルー：短く下がる音
+    cycleMiss(now) {
+      stopForResult();
+      tone('result', now, { freq: 330, to: 165, dur: 0.3, vol: 0.28, type: 'triangle', attack: 0.01 });
+    },
   };
 
   function stamp(at, vol) {
