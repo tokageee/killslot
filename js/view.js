@@ -36,6 +36,28 @@ Killslot.createView = function createView() {
       if (nth < 0) delete reel.dataset.push;
       else reel.dataset.push = nth + 1;
     });
+    renderNav();
+  }
+
+  // 次に押すボタンだけを点灯させる（番号がまだ残っているリールのうち、いちばん小さい番号）
+  function renderNav() {
+    let next = null;
+    document.querySelectorAll('.reel[data-push]').forEach((reel) => {
+      if (!next || Number(reel.dataset.push) < Number(next.dataset.push)) next = reel;
+    });
+    const index = next ? Number(next.dataset.index) : -1;
+    document.querySelectorAll('.stop-btn').forEach((b, i) => b.classList.toggle('is-next', i === index));
+    document.body.classList.toggle('is-nav', index >= 0);
+  }
+
+  // ベルの結果を押し順で出し分ける。押し順の無いベル（旧 game）は null
+  function bellOutcome() {
+    const hud = readHud();
+    if (!hud || !parseOrder(hud.pushOrder)) return null;
+    const ok = hud.pushResult !== 'miss';
+    const diff = Number.isFinite(hud.medals) && lastMedals !== null ? hud.medals - lastMedals : 0;
+    const payout = Killslot.config?.play?.payouts?.BELL;
+    return { ok, amount: diff > 0 ? diff : (payout || 0) };
   }
 
   function renderPush(hud) {
@@ -210,9 +232,44 @@ Killslot.createView = function createView() {
     [1, 2, 3].forEach((n) => document.body.classList.toggle(`hint-${n}`, hint === n));
     effects.setFlame(play && shownPlay === 'flame' ? hud.flameInfo : null);
     effects.setSakura(play && hud.nextHint === 'sakura');
+    renderScene(hud);
     let level = 0;
     if (play) level = BGM_LEVELS[shownPlay] || (shownPlay === 'stAttack' && TIER_LEVELS[hud.stTier]) || 0;
     sound.bgm(level);
+  }
+
+  // 回想・焔・卒業の場面（液晶の大きな数字、粒子、LED柱、持続音）。hud だけで決める
+  function renderScene(hud) {
+    const state = hud && hud.mode === 'play' ? playStateOf(hud) : null;
+    const maxStage = Killslot.config?.play?.memory?.maxStage;
+    let kind = null;
+    let info = null;
+    if (state === 'memory') {
+      kind = 'memory';
+      info = { left: hud.memoryLeft, point: hud.memoryPoint, final: Number.isFinite(maxStage) && hud.memoryEpisode >= maxStage };
+    } else if (state === 'flame') {
+      kind = 'flame';
+      info = { left: hud.flameLeft };
+    } else if (state === 'bonusGraduation') {
+      kind = 'graduation';
+      info = { left: hud.bonusLeft, total: hud.totalPaid, paid: hud.episodePaid, last: hud.bonusLeft === 1 };
+    }
+    effects.setScene(kind, info);
+    sound.ambient(kind === 'memory' || kind === 'flame' ? kind : null);
+  }
+
+  // 卒業判定：hud.judge = { color, success } が来た回に1回だけ再生する
+  let handledJudge = null;
+  function handleJudge(hud) {
+    const j = hud && hud.mode === 'play' && hud.judge && typeof hud.judge === 'object' ? hud.judge : null;
+    if (!j) {
+      handledJudge = null;
+      return;
+    }
+    const key = `${hud.games}:${j.color}:${j.success}`;
+    if (key === handledJudge) return;
+    handledJudge = key;
+    effects.judge({ color: j.color, success: j.success });
   }
 
   // 設定は ?debug のときだけ出す（通常画面には値も書き込まない）
@@ -337,12 +394,40 @@ Killslot.createView = function createView() {
     ],
     countdown: (view) => [3, 2, 1].map((n, i) =>
       [i * 1200, () => view.showHud(demoHud({ stLeft: n, stPhase: 'kakusei' }))]),
+    // 押し順ナビ：中→左→右。正しく押して +10枚
+    nav: (view) => navDemo(view, [1, 0, 2], [1, 0, 2], true),
+    // 押し順ナビ：中→左→右 のところを左→中→右で押してこぼす
+    navMiss: (view) => navDemo(view, [1, 0, 2], [0, 1, 2], false),
+    // プチュン：暗転中に止めても見た目は暗いまま。明けたら 777
+    puchun: (view) => {
+      puchun();
+      return [[3200, () => view.stopReel(0, '7')], [3600, () => view.stopReel(1, '7')],
+        [4000, () => view.stopReel(2, '7')], [4600, () => view.showResult('777')]];
+    },
   };
+
+  function navDemo(view, order, pressed, ok) {
+    setOrder(order);
+    const steps = pressed.map((index, i) => [700 + i * 600, () => view.stopReel(index, 'BELL')]);
+    steps.push([700 + pressed.length * 600 + 300, () => {
+      effects.result('BELL');
+      effects.bell(ok, 10);
+      $('spill').hidden = ok;
+      sound.play(ok ? 'bell' : 'bellMiss');
+      if (ok) sound.play('bellOk');
+    }]);
+    return steps;
+  }
+
+  function puchun() {
+    effects.puchun();
+    sound.play('puchun');
+  }
 
   function runDemo(view, name) {
     view.reset();
     holdCount = false;
-    if (['slide', 'pass', 'fail'].includes(name)) view.startSpin();
+    if (['slide', 'pass', 'fail', 'nav', 'navMiss', 'puchun'].includes(name)) view.startSpin();
     demoTimers = DEMOS[name](view).map(([ms, fn]) => setTimeout(fn, ms));
   }
 
@@ -351,6 +436,7 @@ Killslot.createView = function createView() {
     showHud(hud) {
       const from = parseInt($('hud-left').textContent, 10); // 更新前の残りゲーム数
       updateHud(hud, true);
+      handleJudge(hud);
       handleEvent(hud, from);
     },
 
@@ -369,7 +455,10 @@ Killslot.createView = function createView() {
       // この回転の押し順（pushOrder の無い game では何も出ない）
       $('spill').hidden = true;
       const game = Killslot.game;
-      setOrder(game && game.state === 'spinning' ? parseOrder(game.getHud().pushOrder) : null);
+      const now = game && game.state === 'spinning' ? game.getHud() : null;
+      setOrder(now ? parseOrder(now.pushOrder) : null);
+      // プチュン：back がレバーの時点で freeze: true を渡した回だけ（77落単の回は back が渡さない）
+      if (now && now.mode === 'play' && now.freeze === true) puchun();
     },
 
     // index 番目（0〜2）のリールを symbol で止める
@@ -377,6 +466,7 @@ Killslot.createView = function createView() {
       const slid = reels.stop(index, symbol, reaching);
       const reel = document.querySelector(`.reel[data-index="${index}"]`);
       delete reel.dataset.push;
+      renderNav();
       reaching = false;
       sound.play(slid ? 'slide' : 'stop');
     },
@@ -390,7 +480,14 @@ Killslot.createView = function createView() {
 
     showResult(result) {
       effects.result(result);
-      sound.play(RESULT_SOUNDS[result] || 'fail');
+      let name = RESULT_SOUNDS[result] || 'fail';
+      const bell = result === 'BELL' ? bellOutcome() : null;
+      if (bell) {
+        effects.bell(bell.ok, bell.amount);
+        if (bell.ok) sound.play('bellOk');
+        else name = 'bellMiss';
+      }
+      sound.play(name);
     },
 
     // 待機画面に戻す
@@ -409,6 +506,9 @@ Killslot.createView = function createView() {
       setOrder(null);
       $('spill').hidden = true;
       reels.resetAll();
+      handledJudge = null;
+      // 場面と持続音は今の状態に合わせ直す（R や ?debug の reset で古い場面を残さない）
+      queueMicrotask(() => renderScene(readHud()));
     },
   };
 
@@ -455,6 +555,14 @@ Killslot.createView = function createView() {
       });
       panel.insertBefore(b, before);
     };
+    function addFx(label, fn) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', fn);
+      panel.insertBefore(b, before);
+    }
     Object.keys(STATES).forEach((key) => add(`HUD ${STATES[key][0]}`, Object.assign({}, sample, stateOf(key)),
       (game) => (key === 'kakusei' ? game.debugSetState('st', { stPhase: 'kakusei' }) : game.debugSetState(key))));
     // 示唆の確認：通常の周期ポイントを進めて hint を作る（旧 game はサンプル表示）
@@ -467,6 +575,33 @@ Killslot.createView = function createView() {
     add('HUD 焔 最終G', Object.assign({}, sample, stateOf('flame'), { flameLeft: 1,
       flameInfo: { chanceRate: 1 / 3, freezeRate: 0.25, finalGame: true, left: 1 } }));
     add('HUD 押し順 中左右', Object.assign({}, sample, { pushOrder: [1, 0, 2] }));
+    // 演出の単体再生（回想・焔・プチュン・判定・押し順）
+    const memory = Object.assign({}, sample, { state: 'memory', memoryLeft: 41, memoryPoint: 100 });
+    add('回想 段階1（判定・PUSH）', Object.assign({}, memory, { memoryEpisode: 1, event: 'memoryEpisode' }));
+    add('回想 段階2', Object.assign({}, memory, { memoryPoint: 230, memoryEpisode: 2, event: 'memoryEpisode' }));
+    add('回想 段階4（最終 ???G）', Object.assign({}, memory, { memoryPoint: 410, memoryEpisode: 4, event: 'memoryEpisode' }));
+    const flame = Object.assign({}, sample, stateOf('flame'), { memoryEpisode: 4, flameLeft: 7,
+      flameInfo: { chanceRate: 1 / 3, freezeRate: 0.25, finalGame: false, left: 7 } });
+    add('焔 突入（+7G）', Object.assign({}, flame, { event: 'flameStart' }));
+    add('焔 中（LAST・LED柱）', flame);
+    addFx('焔 フラッシュ', () => effects.flameFlash(true));
+    addFx('プチュン', () => runDemo(target, 'puchun'));
+    ['white', 'red', 'gold'].forEach((color) => {
+      addFx(`判定 ${{ white: '白', red: '赤', gold: '金' }[color]}`, () => {
+        target.reset();
+        effects.judge({ color, success: true });
+      });
+    });
+    addFx('判定 不発', () => {
+      target.reset();
+      effects.judge({ color: 'red', success: false });
+    });
+    const grad = Object.assign({}, sample, { state: 'bonusGraduation', bonusLeft: 6, episodePaid: 60, totalPaid: 60 });
+    add('卒業 中（四隅・払い出し）', grad);
+    add('卒業 最終G（虹色TOTAL）', Object.assign({}, grad, { bonusLeft: 1, episodePaid: 135, totalPaid: 135 }));
+    add('卒業 突入（判定つき）', Object.assign({}, grad, { bonusLeft: 10, episodePaid: 0, totalPaid: 0, event: 'graduationStart' }));
+    addFx('押し順 正解', () => runDemo(target, 'nav'));
+    addFx('押し順 こぼし', () => runDemo(target, 'navMiss'));
     add('HUD こぼし', Object.assign({}, sample, { pushResult: 'miss' }));
     add('HUD 一発勝負', Object.assign({}, sample, { mode: 'oneshot' }));
     add('HUD 旧形式', { mode: 'play', medals: 100, state: 'normal', cycle: 2, cycleGame: 7, event: null });

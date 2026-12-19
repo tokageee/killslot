@@ -12,12 +12,16 @@ Killslot.sound = (function () {
 
   let ctx = null;
   let master = null;
+  let bus = null;             // 効果音と BGM の出口。プチュンでここだけを一瞬で切る
   let noiseBuffer = null;
   let loops = {};             // 作った繰り返し音のバッファ
   let muted = false;
   let stopCount = 0;
   let bgmLevel = 0;           // 鳴らしている BGM の層の数（0 は無し）
+  let ambientName = null;     // 鳴らしている持続音（'memory' | 'flame' | null）
   const groups = new Map();   // 'fx' | 'spin' | 'reach' | 'result' → { out, sources }
+  const DIRECT = ['puchun'];  // bus を通さない組（プチュンの音は、切った後も鳴らす）
+  const PUCHUN_S = 2.6;       // 暗転の長さ（effects.js の PUCHUN_MS と合わせる）
 
   // AudioContext は最初の操作で作る。使えなければ null
   function context() {
@@ -35,6 +39,8 @@ Killslot.sound = (function () {
       master.gain.value = muted ? 0 : VOLUME;
       master.connect(comp);
       comp.connect(ctx.destination);
+      bus = ctx.createGain();
+      bus.connect(master);
     }
     if (ctx.state !== 'running') {
       // まだ一度も操作されていないなら鳴らさない（後でまとめて鳴るのを防ぐ）
@@ -49,7 +55,7 @@ Killslot.sound = (function () {
     let g = groups.get(name);
     if (!g) {
       g = { out: ctx.createGain(), sources: new Set() };
-      g.out.connect(master);
+      g.out.connect(DIRECT.includes(name) ? master : bus);
       groups.set(name, g);
     }
     return g;
@@ -384,9 +390,70 @@ Killslot.sound = (function () {
     ['spin', 'reach', 'result'].forEach((name) => stopGroup(name));
   }
 
-  // 効果音を全部止める。BGM は状態に合わせて bgm() が切り替える
+  // 効果音を全部止める。BGM と持続音は状態に合わせて bgm() / ambient() が切り替える
   function stopAll() {
-    Array.from(groups.keys()).filter((name) => name !== 'bgm').forEach((name) => stopGroup(name));
+    Array.from(groups.keys()).filter((name) => name !== 'bgm' && name !== 'ambient').forEach((name) => stopGroup(name));
+  }
+
+  // 状態ごとの持続音。どちらも小さく、1周期ぶんの波形を作ってループする（旋律はこのゲーム用）
+  const AMBIENTS = {
+    // 校舎回想：ゆっくり揺れる静かな和音
+    memory: {
+      seconds: 8,
+      wave: (t) => {
+        const swell = 0.55 + 0.45 * Math.sin(2 * Math.PI * t / 8 - Math.PI / 2);
+        const chord = t < 4 ? [220, 277.18, 329.63] : [196, 246.94, 329.63];
+        const edge = Math.min(1, (t % 4) / 0.6, (4 - (t % 4)) / 0.6); // 和音の切り替わりをなめらかに
+        return chord.reduce((sum, f) => sum + Math.sin(2 * Math.PI * f * t), 0) * 0.018 * swell * edge;
+      },
+    },
+    // 再履修の焔：低い3音の短いモチーフを繰り返す
+    flame: {
+      seconds: 1.6,
+      wave: (t) =>
+        pulse(t, 0, 110, 0.11, 0.16) + pulse(t, 0.2, 131, 0.11, 0.14) + pulse(t, 0.4, 165, 0.16, 0.15) +
+        pulse(t, 0.4, 330, 0.06, 0.04) + pulse(t, 1.0, 98, 0.12, 0.1),
+    },
+  };
+
+  function setAmbient(name) {
+    const next = AMBIENTS[name] ? name : null;
+    if (next === ambientName) return;
+    if (ctx) stopGroup('ambient');
+    ambientName = null;
+    if (!next || !context()) return; // まだ鳴らせなければ、次の呼び出しでやり直す
+    ambientName = next;
+    const key = `amb-${next}`;
+    if (!loops[key]) {
+      const { seconds, wave } = AMBIENTS[next];
+      const buf = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = wave(i / ctx.sampleRate);
+      loops[key] = buf;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = loops[key];
+    src.loop = true;
+    const gain = ctx.createGain();
+    const at = ctx.currentTime + 0.05;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(1, at + 1.2); // ふわっと入る
+    src.connect(gain);
+    launch('ambient', src, gain, at);
+  }
+
+  // プチュン：効果音・BGM・持続音を一瞬で切り、暗転が明けたら戻す
+  function cutBus(now) {
+    bus.gain.cancelScheduledValues(now);
+    bus.gain.setValueAtTime(0, now);
+    bus.gain.setValueAtTime(0, now + PUCHUN_S);
+    bus.gain.linearRampToValueAtTime(1, now + PUCHUN_S + 0.5);
+  }
+
+  function restoreBus() {
+    if (!bus) return;
+    bus.gain.cancelScheduledValues(ctx.currentTime);
+    bus.gain.setValueAtTime(1, ctx.currentTime);
   }
 
   // ST の BGM。1小節ぶん（8分音符×8）の波形を層ごとに作って重ねる。旋律はこのゲーム用
@@ -472,6 +539,87 @@ Killslot.sound = (function () {
   });
   window.addEventListener('pointerdown', () => safely(context));
 
+  Object.assign(SOUNDS, {
+    // プチュン：電源が落ちるような下降音 → 無音 → 明けの一撃
+    puchun(now) {
+      stopGroup('puchun');
+      cutBus(now);
+      noise('puchun', now, { dur: 0.04, vol: 0.5, freq: 2400, q: 0.8 });
+      tone('puchun', now, { freq: 520, to: 28, dur: 0.85, vol: 0.4, type: 'sawtooth', attack: 0.002 });
+      tone('puchun', now, { freq: 260, to: 18, dur: 0.95, vol: 0.5, attack: 0.002 });
+      const open = now + PUCHUN_S;
+      noise('puchun', open, { dur: 0.5, vol: 0.45, freq: 5000, filter: 'highpass' });
+      [523, 784, 1047, 1568].forEach((freq) => {
+        tone('puchun', open, { freq, dur: 1.2, vol: 0.12, type: 'square', attack: 0.01 });
+      });
+      tone('puchun', open, { freq: 65, to: 40, dur: 0.6, vol: 0.7 });
+    },
+
+    // 校舎回想の段階アップ：ホワイトアウトの「シャーン」
+    stageUp(now) {
+      stopGroup('stage');
+      noise('stage', now, { dur: 0.6, vol: 0.25, freq: 6000, filter: 'highpass' });
+      [988, 1319, 1661, 1976].forEach((freq, i) => {
+        tone('stage', now + i * 0.05, { freq, dur: 0.9, vol: 0.1, type: 'triangle', attack: 0.01 });
+      });
+    },
+    // 到達判定の PUSH：短い呼び出し音
+    push(now) {
+      stopGroup('stage');
+      [0, 0.3, 0.6].forEach((d) => tone('stage', now + d, { freq: 1568, dur: 0.12, vol: 0.14, type: 'square', attack: 0.005 }));
+    },
+
+    // 焔の突入：球体の光が膨らむ音
+    flameAdd(now) {
+      stopGroup('stage');
+      tone('stage', now, { freq: 180, to: 720, dur: 0.6, vol: 0.18, type: 'triangle', attack: 0.05 });
+      tone('stage', now + 0.6, { freq: 880, dur: 0.6, vol: 0.14, type: 'square', attack: 0.01 });
+      noise('stage', now + 0.6, { dur: 0.3, vol: 0.2, freq: 3000 });
+    },
+    // 焔中のフラッシュ：小さな破裂音（控えめ）
+    flameFlash(now) {
+      noise('flash', now, { dur: 0.12, vol: 0.12, freq: 4200, filter: 'highpass' });
+    },
+
+    // 卒業判定の溜め：暗転 → ホワイトアウト → 単色 → 青い核 → 破砕 → 金の爆発（時刻は effects.js の JUDGE_STEPS）
+    judgeCharge(now) {
+      stopGroup('judge');
+      tone('judge', now, { freq: 55, to: 50, dur: 0.9, vol: 0.4 });
+      noise('judge', now + 0.9, { dur: 0.45, vol: 0.25, freq: 6000, filter: 'highpass' });
+      tone('judge', now + 1.3, { freq: 220, dur: 1.0, vol: 0.12, type: 'sawtooth', attack: 0.05 });
+      tone('judge', now + 2.3, { freq: 330, to: 1320, dur: 1.0, vol: 0.12, type: 'square', attack: 0.05 });
+    },
+    // 破砕と金の爆発（judgeCharge の 3.3 秒後に重ねる）
+    judgeBurst(now) {
+      noise('judge', now, { dur: 0.35, vol: 0.45, freq: 2500, q: 0.6 });
+      tone('judge', now + 0.4, { freq: 90, to: 30, dur: 0.7, vol: 0.8 });
+      noise('judge', now + 0.4, { dur: 0.6, vol: 0.35, freq: 900, filter: 'lowpass' });
+    },
+    // 成功の開示：「卒」がドン、そのあと明るい和音
+    judgeWin(now) {
+      tone('judge', now, { freq: 70, to: 26, dur: 0.8, vol: 0.9 });
+      noise('judge', now, { dur: 0.3, vol: 0.4, freq: 300, filter: 'lowpass' });
+      [523, 659, 784, 1047].forEach((freq) => {
+        tone('judge', now + 0.15, { freq, dur: 1.6, vol: 0.1, type: 'square', attack: 0.02 });
+      });
+    },
+    // 不発：しぼむ音
+    judgeLose(now) {
+      tone('judge', now, { freq: 440, to: 110, dur: 0.8, vol: 0.18, type: 'triangle', attack: 0.01 });
+    },
+
+    // 押し順ベル：正解はメダルが落ちる音、こぼしは控えめな低い音
+    bellOk(now) {
+      [0, 0.07, 0.14, 0.21, 0.28].forEach((d, i) => {
+        tone('result', now + 0.2 + d, { freq: 2349 + i * 120, dur: 0.09, vol: 0.1, type: 'triangle' });
+      });
+    },
+    bellMiss(now) {
+      stopForResult();
+      tone('result', now, { freq: 880, to: 660, dur: 0.22, vol: 0.12, type: 'triangle', attack: 0.01 });
+    },
+  });
+
   // 告知の前兆：2音のチャイム（このゲーム用の音）。結果音に止められないよう別の組にする
   SOUNDS.omen = function omen(now) {
     stopGroup('omen');
@@ -489,10 +637,18 @@ Killslot.sound = (function () {
     bgm(level) {
       safely(() => setBgm(level));
     },
+    // 状態ごとの持続音（'memory' | 'flame' | null）。同じ名前なら鳴らし直さない
+    ambient(name) {
+      safely(() => setAmbient(name));
+    },
+    // 効果音を止め、プチュンで切った音も戻す（BGM と持続音は状態に合わせて切り替わる）
     stopAll() {
       safely(() => {
         stopCount = 0;
-        if (ctx) stopAll();
+        if (ctx) {
+          stopAll();
+          restoreBus();
+        }
       });
     },
   };
