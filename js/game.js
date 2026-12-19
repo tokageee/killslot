@@ -1,12 +1,18 @@
 // 【担当 A】待機 → 回転中 → リーチ → 結果 の状態を管理し、view の関数を呼ぶ。
 // 自動停止・結果表示の待ち時間・強制リセット・デモモード（結果の固定）に加え、
-// モード（一発勝負 'oneshot' / 遊戯 'play'）と、遊戯のメダル・カバネリ型の状態遷移を持つ。
-//   遊戯の状態：'normal'（通常）→ 'bonus'（追試ボーナス）→ 'st'（単位ST）→ 通常へ
+// モード（一発勝負 'oneshot' / 遊戯 'play'）と、遊戯のメダル・設定・フルスペックの状態遷移を持つ。
+//
+// 遊戯の状態（getHud().state）：
+//   'normal'（通常）→ 'cz'（補講チャンス）→ 'bonus'（追試ボーナス）／'episode'（単位取得エピソードボーナス）
+//   → 'st'（単位ST／優等生／特待生／裏・特待生。種類は stTier）→ 'payout'（払い出し決定パート）
+//   → 'memory'（校舎回想）→ 'flame'（再履修の焔）→ 'graduation'（卒業エピソードボーナス）
 window.Killslot = window.Killslot || {};
 
 Killslot.createGame = function createGame(view, config = Killslot.config) {
   const pc = config.play;
+  const cal = config.calibration;
   const MODES = ['oneshot', 'play'];
+  const SMALL_ROLES = ['BOOK3', 'ATTEND3', 'RETEST3'];
 
   let flow = 'idle'; // 進行：'idle' | 'spinning' | 'result'（結果表示の待ち中も 'spinning' 扱いでレバー無視）
   let mode = MODES.includes(config.defaultMode) ? config.defaultMode : 'oneshot';
@@ -15,18 +21,53 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   let timers = [];
   let forced = null; // デモモード：null | '777' | '77BAR'
 
-  // 遊戯モードの状態（R リセットでは消えない。resetPlay() で初期化）
-  let medals, games, refills, retestBonus;
-  let phase;     // 'normal' | 'bonus' | 'st'
-  let cycle;     // 現在の周期数（1〜maxCycles）
-  let cycleGame; // 現在周期で消化したゲーム数
-  let level;     // 学期レベル（隠れ）
-  let points;    // 追試ボーナス中の単位ポイント
-  let lastPoints; // 直近の追試ボーナス終了時の最終ポイント（points を0へ戻す前の値）
-  let bonusLeft; // 追試ボーナス残りゲーム数
-  let stLeft;    // 単位ST残りゲーム数
-  let stCertain; // ST濃厚フラグ（6周期天井・通常時777）
-  let event;     // 結果確定時に設定し、次のレバー操作で null に戻す
+  // 乱数。tag は何の抽選かを表す名前（テスト・校正で固定乱数を差し込むため）
+  let rng = () => Math.random();
+  const rnd = (tag) => rng(tag);
+  const chance = (p, tag) => rnd(tag) < p;
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  function weighted(list, tag) { // list: [[値, 重み], ...]
+    const total = list.reduce((sum, [, w]) => sum + w, 0);
+    let r = rnd(tag) * total;
+    for (const [v, w] of list) {
+      if (r < w) return v;
+      r -= w;
+    }
+    return list[list.length - 1][0];
+  }
+
+  // ---- 設定（1〜6）：新しいタブごとに抽選し、sessionStorage で同じタブのリロード中は維持 ----
+  let setting = 1;
+  function loadSetting() {
+    let n = 0;
+    try {
+      const m = /[?&]setting=([1-6])(?:&|$)/.exec(location.search); // ?setting=1〜6 で固定
+      if (m) n = Number(m[1]);
+    } catch (e) { /* location なし */ }
+    let store = null;
+    try { store = window.sessionStorage; } catch (e) { /* 使えない */ }
+    if (!n && store) {
+      try {
+        const v = Number(store.getItem(pc.settingKey));
+        if (v >= 1 && v <= 6) n = v;
+      } catch (e) { /* 無視 */ }
+    }
+    if (!n) n = 1 + Math.floor(rnd('setting') * 6);
+    if (store) { try { store.setItem(pc.settingKey, String(n)); } catch (e) { /* 無視 */ } }
+    return n;
+  }
+  const si = () => setting - 1;
+
+  // ---- 遊戯モードの状態（R リセットでは消えない。resetPlay() で初期化） ----
+  let medals, games, refills, retestBonus, totalPaid, payCarry;
+  let phase; // 'normal' | 'cz' | 'bonus' | 'episode' | 'st' | 'payout' | 'memory' | 'flame' | 'graduation'
+  let cycle, cycleGame, cyclePoint, cyclePointMax, bookPt, attendPt;
+  let gamesSinceSt, shortened;
+  let czLeft, czType, czQ;
+  let bonusLeft, bonusPoint, bonusStCertain, episodePaid, episodeUnit;
+  let stLeft, stTier, payoutAmount, payoutPaid;
+  let memoryLeft, memoryPoint, memoryStage, flameLeft;
+  let event; // 結果確定時に設定し、次のレバー操作で null に戻す
 
   function stoppedCount() {
     return stopped.filter(Boolean).length;
@@ -41,117 +82,310 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     if (typeof view.showHud === 'function') view.showHud(game.getHud());
   }
 
-  function chance(p) {
-    return Math.random() < p;
+  // 払い出し：設定ごとの payoutScale を掛け、端数は繰り越す
+  function pay(amount) {
+    const scaled = amount * cal.payoutScale[si()] + payCarry;
+    const whole = Math.floor(scaled + 1e-9);
+    payCarry = scaled - whole;
+    medals += whole;
+    totalPaid += whole;
   }
 
-  // 一発勝負は config の二択をそのまま使う。遊戯は RETEST3 の次回（リプレイ回）に 777 の重みを増やす。
-  function makeDraw(boost) {
+  // ---- 抽選テーブル ----
+  function rolesFor() {
+    if (phase === 'st') return pc.roles.st;
+    if (phase === 'flame') return pc.roles.flame;
+    return pc.roles.normal;
+  }
+
+  function playWeights() {
+    const roles = rolesFor();
+    const w = {};
+    let sum = 0;
+    for (const k of SMALL_ROLES) { w[k] = roles[k]; sum += roles[k]; }
+    w.MISS = 1 - sum;
+    return w;
+  }
+
+  function makeDraw() {
     const f = forced;
     forced = null;
     const lottery = Killslot.lottery;
     if (f) return { result: f, symbols: lottery.symbolsFor(f), demo: true };
-    const weights = Object.assign({}, config.weights[mode]);
-    if (mode === 'play' && boost) weights['777'] *= pc.sevenBoost;
-    return lottery.draw(weights);
+    const weights = mode === 'play' ? playWeights() : config.weights[mode];
+    return lottery.draw(weights, () => rnd('draw'));
   }
 
   // ---- 遊戯の状態遷移（結果確定時に呼ぶ） ----
+  const isRole = (r) => SMALL_ROLES.includes(r);
 
-  function resetCycle() {
-    cycle = 1;
-    cycleGame = 0;
-    level = 1;
-    points = 0;
+  function drawPointMax() {
+    return weighted(pc.cycle.pointMax, 'cyclePointMax');
   }
 
-  function startBonus(certain) {
-    phase = 'bonus';
-    bonusLeft = pc.bonus.games;
-    points = 0;
-    lastPoints = 0;
-    stCertain = certain;
-    event = 'bonusStart';
+  function resetNormalCounters() {
+    cycle = 1;
+    cycleGame = 0;
+    cyclePoint = 0;
+    cyclePointMax = drawPointMax();
+    bookPt = 0;
+    attendPt = 0;
+  }
+
+  function ceilingGamesLimit() { return shortened ? pc.ceiling.shortGames : pc.ceiling.games; }
+  function ceilingCyclesLimit() { return shortened ? pc.ceiling.shortCycles : pc.ceiling.cycles; }
+
+  function backToNormal(ev) {
+    phase = 'normal';
+    resetNormalCounters();
+    event = ev;
+  }
+
+  function pickSpecialTier(uraMult, tag) {
+    return chance(clamp01(pc.settings.uraRate[si()] * uraMult), tag || 'ura') ? 'ura' : 'special';
+  }
+
+  function enterSt(tier, ev) {
+    phase = 'st';
+    stTier = tier;
+    stLeft = pc.st.games;
+    gamesSinceSt = 0;
+    shortened = false;
+    event = ev || (tier === 'normal' ? 'stStart' : 'upperStStart');
+  }
+
+  function startMemory() {
+    phase = 'memory';
+    memoryLeft = pc.memory.games;
+    memoryPoint = 0;
+    memoryStage = 0;
+    event = 'memoryStart';
+  }
+
+  // 初当り。opts: { kind:'bonus'|'episode'（省略で 1:1 抽選）, stCertain, event }
+  function startHit(opts) {
+    const o = opts || {};
+    resetNormalCounters();
+    if (totalPaid >= pc.graduation.paidThreshold) { // 累計払い出し到達後の次回ボーナスは卒業
+      phase = 'graduation';
+      bonusLeft = pc.graduation.games;
+      episodePaid = 0;
+      episodeUnit = pc.graduation.payout / pc.graduation.games;
+      totalPaid = 0;
+      event = 'graduationStart';
+      return;
+    }
+    const kind = o.kind || (chance(pc.hit.bonus, 'hitSplit') ? 'bonus' : 'episode');
+    if (kind === 'bonus') {
+      phase = 'bonus';
+      bonusLeft = pc.bonus.games;
+      bonusPoint = 0;
+      bonusStCertain = !!o.stCertain;
+    } else {
+      phase = 'episode';
+      bonusLeft = pc.episode.games;
+      episodePaid = 0;
+      episodeUnit = pc.episode.payout / pc.episode.games;
+    }
+    event = o.event || 'bonusStart';
+  }
+
+  function cycleSuccessRate() {
+    if (cycle >= ceilingCyclesLimit()) return 1; // 最終周期は確定
+    const base = pc.cycle.successRate[Math.min(cycle, pc.cycle.successRate.length) - 1] / 100;
+    return clamp01((base + pc.settings.cycleCorr[si()] / 100) * cal.bonusRateScale[si()]);
+  }
+
+  function tryCzEntry() {
+    const th = pc.cz.threshold;
+    if (bookPt < th && attendPt < th) return;
+    const p = clamp01(pc.cz.entryRate + pc.settings.cycleCorr[si()] / 100);
+    if (!chance(p, 'czEntry')) return; // 外れたら次の BOOK3 / ATTEND3 で再抽選
+    czType = bookPt >= th && attendPt >= th ? 'professor' : (bookPt >= th ? 'report' : 'practice');
+    const rate = clamp01(pc.cz.rates[czType] * cal.bonusRateScale[si()]);
+    czQ = 1 - Math.pow(1 - rate, 1 / pc.cz.games); // CZ 全体で成功率 rate になるよう各Gに割る
+    czLeft = pc.cz.games;
+    bookPt = 0;
+    attendPt = 0;
+    phase = 'cz';
+    event = 'czStart';
   }
 
   function settleNormal(result) {
-    const n = pc.normal;
-    if (result === '77BAR') {
-      level = Math.max(1, level - n.levelDownOn77BAR);
-    } else if (n.levelUp[result] && level < n.levelMax && chance(n.levelUp[result])) {
-      level++;
-    }
-    // 777 は周期抽選を待たず、ST濃厚の追試ボーナスへ
-    if (result === '777') { startBonus(true); return; }
-
+    gamesSinceSt++;
     cycleGame++;
-    if (cycleGame < n.cycleGames) return;
-    // 周期到達：最終周期は当選確定（ST濃厚）、それ以外は学期レベルで抽選
-    if (cycle >= n.maxCycles) { startBonus(true); return; }
-    if (chance(n.bonusRate[level - 1])) { startBonus(false); return; }
-    cycle++;
-    cycleGame = 0;
-    event = 'cycleMiss';
+    if (result === '777') { startHit({ kind: 'bonus', stCertain: true }); return; }
+    if (result === 'BOOK3') { bookPt = Math.min(pc.cz.threshold, bookPt + 1); tryCzEntry(); }
+    else if (result === 'ATTEND3') { attendPt = Math.min(pc.cz.threshold, attendPt + 1); tryCzEntry(); }
+    else if (result === 'RETEST3') {
+      cyclePoint += weighted(pc.cycle.pointGain, 'cyclePointGain');
+      if (cyclePoint >= cyclePointMax) {
+        if (chance(cycleSuccessRate(), 'cycleLottery')) { startHit(); return; }
+        cycle++;
+        cycleGame = 0;
+        cyclePoint = 0;
+        cyclePointMax = drawPointMax();
+      }
+    }
+    if (phase === 'normal' && gamesSinceSt >= ceilingGamesLimit()) {
+      startHit({ stCertain: true }); // 天井
+    }
+  }
+
+  function settleCz(result) {
+    czLeft--;
+    if (result === '777' || chance(czQ, 'czSuccess')) { startHit({ event: 'czSuccess' }); return; }
+    if (czLeft <= 0) backToNormal('czFail');
   }
 
   function settleBonus(result) {
     const b = pc.bonus;
-    points += b.points[result] || 0;
+    bonusPoint += b.points[result] || 0;
+    if (chance(b.bigPt.rate, 'bonusBigPt')) bonusPoint += b.bigPt.pt;
     bonusLeft--;
     if (bonusLeft > 0) return;
-    // 15G 終了：ST成功抽選
-    let rate = 0;
-    if (stCertain) {
-      rate = b.stCertainRate;
-    } else {
-      const hit = b.stRate.find((r) => points >= r.min);
-      rate = hit ? hit.rate : 0;
+    if (bonusPoint >= b.uraCertainPt) { enterSt('ura'); return; }
+    if (bonusPoint >= b.stCertainPt || bonusStCertain || chance(pc.settings.bonusStRate[si()], 'bonusSt')) {
+      enterSt('normal');
+      return;
     }
-    const success = chance(rate);
-    lastPoints = points;
-    resetCycle();
-    stCertain = false;
-    if (success) {
-      phase = 'st';
-      stLeft = pc.st.games;
-      event = 'stStart';
-    } else {
-      phase = 'normal';
-      event = 'bonusEnd';
+    backToNormal('bonusEnd');
+  }
+
+  function settleEpisode(result, graduation) {
+    pay(episodeUnit);
+    episodePaid += episodeUnit;
+    bonusLeft--;
+    if (bonusLeft > 0) return;
+    if (graduation) {
+      const tier = chance(clamp01(pc.settings.uraRate[si()]), 'ura')
+        ? 'ura' : weighted(pc.graduation.tiers, 'graduationTier');
+      enterSt(tier);
+      return;
     }
+    const next = weighted(pc.episode.next, 'episodeNext');
+    if (next === 'st') enterSt('normal');
+    else if (next === 'memory') startMemory();
+    else enterSt(pickSpecialTier(1));
+  }
+
+  function stWinRate(tier) {
+    const c = pc.st.continueRate[tier];
+    return 1 - Math.pow(1 - c, 1 / pc.st.games);
+  }
+
+  function decidePayout() {
+    let v = weighted(pc.st.payoutValues, 'payoutValue');
+    const max = pc.st.payoutValues[pc.st.payoutValues.length - 1][0];
+    if (v === max && chance(pc.st.promote.rate, 'payoutPromote')) v = weighted(pc.st.promote.values, 'payoutPromoteValue');
+    return v;
   }
 
   function settleSt(result) {
-    const s = pc.st;
-    const win = result === '777' || chance(s.bonusRate[result] || 0);
+    let win = result === '777';
+    if (!win) {
+      if (stTier === 'normal') {
+        const n = pc.st.normal;
+        win = (isRole(result) && chance(n.chanceWin, 'stChance')) || chance(n.baseRate, 'stBase');
+      } else {
+        win = chance(stWinRate(stTier), 'stWin');
+      }
+    }
     if (win) {
-      stLeft = s.games; // 残りをリセット（最終ゲームで当選しても継続）
-      // 777 は通常配当 30 枚をボーナス配当として扱い、二重加算しない
-      if (result !== '777') medals += s.bonusPayout;
+      phase = 'payout';
+      bonusLeft = pc.st.payoutGames;
+      payoutAmount = decidePayout();
+      payoutPaid = 0;
       event = 'stBonus';
       return;
     }
     stLeft--;
-    if (stLeft <= 0) {
-      stLeft = 0;
-      phase = 'normal';
-      resetCycle();
-      event = 'stEnd';
+    if (stLeft > 0) return;
+    stLeft = 0;
+    if (stTier === 'ura') { enterSt(pc.st.afterUra); return; } // 裏終了後は優等生ST以上
+    gamesSinceSt = 0;
+    shortened = true; // ST終了後は天井短縮
+    backToNormal('stEnd');
+  }
+
+  function settlePayout() {
+    bonusLeft--;
+    const chunk = bonusLeft > 0 ? payoutAmount / pc.st.payoutGames : payoutAmount - payoutPaid;
+    pay(chunk);
+    payoutPaid += chunk;
+    if (bonusLeft > 0) return;
+    phase = 'st';
+    stLeft = pc.st.games; // 残りGを25Gへリセット
+  }
+
+  function settleMemory(result) {
+    const m = pc.memory;
+    memoryPoint += m.points[result] || 0;
+    memoryLeft--;
+    const stage = Math.min(m.maxStage, Math.floor(memoryPoint / m.stagePoints));
+    if (stage > memoryStage) { memoryStage = stage; event = 'memoryEpisode'; }
+    if (memoryLeft > 0) return;
+    if (memoryStage === 0) { enterSt('honor'); return; } // 未到達終了は優等生ST
+    phase = 'flame';
+    flameLeft = pc.flame.baseGames + m.flameExtra[memoryStage];
+    event = 'flameStart';
+  }
+
+  function settleFlame(result) {
+    flameLeft--;
+    const mult = memoryStage >= pc.memory.maxStage ? pc.memory.uraMultiplier : 1;
+    if (isRole(result) && chance(pc.flame.freezeRate, 'freeze')) {
+      enterSt(pickSpecialTier(mult), 'freeze'); // フリーズ＝成功
+    } else if (flameLeft <= 0) {
+      // 4段階は焔濃厚。それ以外の失敗は優等生ST
+      if (memoryStage >= pc.memory.maxStage) enterSt(pickSpecialTier(mult));
+      else enterSt('honor');
+    } else {
+      return;
     }
+    memoryStage = 0;
+    memoryPoint = 0;
+    flameLeft = 0;
   }
 
   function settlePlay(result) {
-    medals += pc.payouts[result] || 0;
+    pay(pc.payouts[result] || 0);
     if (result === 'RETEST3') retestBonus = true;
-    if (phase === 'normal') settleNormal(result);
-    else if (phase === 'bonus') settleBonus(result);
-    else settleSt(result);
+    switch (phase) {
+      case 'normal': settleNormal(result); break;
+      case 'cz': settleCz(result); break;
+      case 'bonus': settleBonus(result); break;
+      case 'episode': settleEpisode(result, false); break;
+      case 'graduation': settleEpisode(result, true); break;
+      case 'st': settleSt(result); break;
+      case 'payout': settlePayout(result); break;
+      case 'memory': settleMemory(result); break;
+      case 'flame': settleFlame(result); break;
+      default: break;
+    }
+  }
+
+  // 1ゲーム分の開始処理（メダル・リプレイ・ゲーム数・抽選）。pullLever と simulateSpin で共有
+  function beginSpin() {
+    event = null;
+    if (mode === 'play') {
+      // RETEST3 の次回はリプレイ（メダルを引かない）。デモ回では消費しない
+      const replay = retestBonus && !forced;
+      if (!replay) {
+        if (medals < pc.bet) { medals += pc.refillMedals; refills++; }
+        medals -= pc.bet;
+      }
+      if (replay) retestBonus = false;
+      games++;
+    }
+    draw = makeDraw();
   }
 
   const game = {
     get state() { return flow; },
     get mode() { return mode; },
     get forced() { return forced; },
+    get setting() { return setting; },
 
     // 回転中は無視。切替時は待機に戻す（遊戯の状態は保持）
     setMode(next) {
@@ -168,59 +402,96 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       return true;
     },
 
-    // 遊戯モード全体を初期化する（キー割当なし。コンソール等から呼ぶ）
+    // 設定（1〜6）を変える（?debug 用・テスト用。同じタブでは維持される）
+    setSetting(n) {
+      if (!(n >= 1 && n <= 6)) return false;
+      setting = Math.floor(n);
+      try { window.sessionStorage.setItem(pc.settingKey, String(setting)); } catch (e) { /* 無視 */ }
+      showHud();
+      return true;
+    },
+
+    // 遊戯モード全体を初期化する（設定は変えない。キー割当なし）
     resetPlay() {
       medals = pc.startMedals;
       games = 0;
       refills = 0;
       retestBonus = false;
+      totalPaid = 0;
+      payCarry = 0;
       phase = 'normal';
-      resetCycle();
-      bonusLeft = 0;
-      stLeft = 0;
-      stCertain = false;
-      lastPoints = 0;
+      resetNormalCounters();
+      gamesSinceSt = 0;
+      shortened = false;
+      czLeft = 0; czType = null; czQ = 0;
+      bonusLeft = 0; bonusPoint = 0; bonusStCertain = false;
+      episodePaid = 0; episodeUnit = 0;
+      stLeft = 0; stTier = null; payoutAmount = 0; payoutPaid = 0;
+      memoryLeft = 0; memoryPoint = 0; memoryStage = 0; flameLeft = 0;
       event = null;
       showHud();
     },
 
+    // 状態外の数値は 0、該当しない列挙値は null（undefined は返さない）
     getHud() {
+      const inNormal = phase === 'normal';
+      const inCounting = phase === 'normal' || phase === 'cz';
+      const inSt = phase === 'st';
+      const inBonusLike = phase === 'bonus' || phase === 'episode' || phase === 'payout' || phase === 'graduation';
       return {
         mode,
         medals,
         games,
         retestBonus,
         refills,
+        debugSetting: setting,
         state: phase,
-        cycleGame,
-        cycle,
-        level,
-        points,
-        lastPoints,
-        bonusLeft,
-        stLeft,
-        stPhase: phase === 'st' ? (stLeft <= pc.st.kakuseiGames ? 'kakusei' : 'kyoto') : null,
+        cycle: inNormal ? cycle : 0,
+        cycleGame: inNormal ? cycleGame : 0,
+        cyclePoint: inNormal ? cyclePoint : 0,
+        cyclePointMax: inNormal ? cyclePointMax : 0,
+        gamesSinceSt: inCounting ? gamesSinceSt : 0,
+        ceilingGames: inCounting ? ceilingGamesLimit() : 0,
+        ceilingCycles: inCounting ? ceilingCyclesLimit() : 0,
+        czLeft: phase === 'cz' ? czLeft : 0,
+        czLife: phase === 'cz' ? czLeft : 0, // ライフは残りGと同じ（1Gごとに1減る）
+        czType: phase === 'cz' ? czType : null, // 'report' | 'practice' | 'professor'（契約への追加）
+        bonusLeft: inBonusLike ? bonusLeft : 0,
+        bonusPoint: phase === 'bonus' ? bonusPoint : 0,
+        episodePaid: phase === 'payout' ? payoutPaid : ((phase === 'episode' || phase === 'graduation') ? episodePaid : 0),
+        episodePaidMax: pc.episode.payout,
+        stLeft: inSt || phase === 'payout' ? stLeft : 0,
+        stPhase: inSt ? (stLeft <= pc.st.kakuseiGames ? 'kakusei' : 'kyoto') : null,
+        stTier: inSt || phase === 'payout' ? stTier : null,
+        totalPaid,
+        memoryLeft: phase === 'memory' ? memoryLeft : 0,
+        memoryPoint: phase === 'memory' ? memoryPoint : 0,
+        memoryEpisode: phase === 'memory' || phase === 'flame' ? memoryStage : 0,
+        flameLeft: phase === 'flame' ? flameLeft : 0,
         event,
       };
     },
 
+    // 画面なし・待ち時間なしで1ゲーム進める（スペック校正用・テスト用）。戻り値は結果
+    simulateSpin() {
+      beginSpin();
+      const result = draw.result;
+      if (mode === 'play') settlePlay(result);
+      return result;
+    },
+
+    // 次の抽選で使う乱数を差し込む（テスト・校正用）。fn(tag) が 0〜1 を返す。null で Math.random に戻す
+    setRandom(fn) {
+      rng = fn || (() => Math.random());
+    },
+
+    // 今の状態での小役の成立確率の表（デバッグ用）
+    getDrawTable() { return mode === 'play' ? playWeights() : Object.assign({}, config.weights[mode]); },
+
     pullLever() {
       if (flow === 'spinning') return; // 回転中・結果待ちのレバーは無視
       if (flow === 'result') view.reset();
-      event = null;
-      let boost = false;
-      if (mode === 'play') {
-        // RETEST3 の次回はリプレイ（メダルを引かない）。デモ回では消費しない
-        const replay = retestBonus && !forced;
-        if (!replay) {
-          if (medals < pc.bet) { medals += pc.refillMedals; refills++; }
-          medals -= pc.bet;
-        }
-        boost = retestBonus;
-        if (replay) retestBonus = false;
-        games++;
-      }
-      draw = makeDraw(boost);
+      beginSpin();
       stopped = [false, false, false];
       flow = 'spinning';
       view.startSpin();
@@ -261,7 +532,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     },
 
     // 強制リセット：どの状態からでも待機画面に戻す。解除するのはデモ予約と再試験チャンスの権利だけで、
-    // 遊戯の状態・周期・レベル・ポイント・メダル等は消さない
+    // 遊戯の状態・周期・ポイント・メダル・設定は消さない
     reset() {
       clearTimers();
       draw = null;
@@ -281,6 +552,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     },
   };
 
+  setting = loadSetting();
   game.resetPlay();
   return game;
 };

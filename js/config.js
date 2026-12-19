@@ -8,56 +8,107 @@ Killslot.config = {
       '777': 45,
       '77BAR': 55,
     },
-    play: {
-      '777': 4,
-      '77BAR': 6,
-      BOOK3: 12,
-      ATTEND3: 20,
-      RETEST3: 13,
-      MISS: 45,
-    },
   },
 
   defaultMode: 'oneshot', // 'oneshot'（一発勝負）| 'play'（遊戯）
 
-  // 遊戯モードの設定（メダル・カバネリ型の状態遷移：通常 → 追試ボーナス → 単位ST）
+  // 遊戯モードの設定（フルスペック。名称・演出はオリジナル）
+  // 状態：通常 → 補講チャンス(CZ) → 追試ボーナス／単位取得エピソードボーナス → 単位ST → 払い出し決定パート
+  //       → 校舎回想 → 再履修の焔 → 優等生ST／特待生ST／裏・特待生ST → 卒業エピソードボーナス
   play: {
     startMedals: 100,   // 最初のメダル枚数
     bet: 3,             // 1回のレバーで引く枚数（RETEST3 の次回はリプレイで引かない）
     refillMedals: 100,  // メダルが bet 未満のときの補充枚数
-    payouts: { '777': 30, BOOK3: 9, ATTEND3: 6 }, // 配当枚数（77BAR・MISS・RETEST3 はなし）
-    sevenBoost: 2,      // RETEST3 の次回（リプレイ回）は 777 の重みをこの倍率にする
+    payouts: { '777': 30, BOOK3: 9, ATTEND3: 6 }, // 小役の配当枚数（デモの777含む。77BAR・MISS・RETEST3 はなし）
 
-    // 通常：15G で1周期、最大6周期。学期レベル（隠れ）で周期到達時のボーナス当選率が変わる
-    normal: {
-      cycleGames: 15,
-      maxCycles: 6,      // 6周期目の終わりはボーナス当選確定（ST濃厚）
-      levelMax: 7,
-      levelUp: { BOOK3: 0.3, ATTEND3: 0.2, RETEST3: 0.5 }, // 小役でのレベルアップ確率
-      levelDownOn77BAR: 1,                                 // 通常時に77BAR（落単）でレベルを下げる量
-      bonusRate: [0.05, 0.10, 0.18, 0.30, 0.45, 0.65, 0.85], // 学期レベル1〜7の周期到達時ボーナス当選率
+    // 小役（チャンス目）の成立確率。残りは MISS。77BAR・777 は自然には出ない（デモ P/F 用）
+    roles: {
+      normal: { BOOK3: 1 / 38.9, ATTEND3: 1 / 38.9, RETEST3: 1 / 77.7 }, // 通常・CZ・ボーナス・回想など
+      st: { BOOK3: 0.4 / 9.9, ATTEND3: 0.4 / 9.9, RETEST3: 0.2 / 9.9 },   // ST中：合計 約1/9.9
+      flame: { BOOK3: 0.4 / 3, ATTEND3: 0.4 / 3, RETEST3: 0.2 / 3 },     // 再履修の焔：合計 1/3
     },
 
-    // 追試ボーナス：15G。単位ポイントを貯め、終了時にST成功抽選
+    // 設定差（添字は 設定1〜6）
+    settings: {
+      cycleCorr: [-5, -2, 0, 4, 7, 10],                 // 周期抽選・CZ突入への加算（%pt）
+      bonusStRate: [0.20, 0.20, 0.20, 0.21, 0.22, 0.23], // 追試ボーナス終了時のST期待度
+      uraRate: [0.062, 0.062, 0.066, 0.109, 0.25, 0.332], // 特待生系の振り分けで「裏・特待生」になる確率
+    },
+    settingKey: 'killslot:setting:v1', // sessionStorage のキー（同じタブのリロード中は設定を維持）
+
+    // 通常：RETEST3 で周期ポイントが貯まり、規定ptに達すると周期抽選
+    cycle: {
+      successRate: [38, 38, 22, 38, 60, 100], // 1〜6周期の周期抽選成功率（%）。最終周期は100
+      pointGain: [[1, 88], [2, 10], [3, 2]],  // RETEST3 で増えるpt（pt, 重み）
+      pointMax: [[2, 20], [4, 20], [6, 20], [8, 20], [10, 10], [12, 5], [14, 5]], // 規定pt（pt, 重み）
+    },
+    ceiling: { games: 996, cycles: 6, shortGames: 596, shortCycles: 4 }, // 通常時の天井と、ST終了後の短縮
+
+    // CZ（補講チャンス）：BOOK3 / ATTEND3 を各 threshold 回で突入。両方到達で教授面談
+    cz: {
+      threshold: 5,
+      entryRate: 0.85,      // 到達時の突入抽選の基礎値（これに設定補正を加算）
+      games: 3,             // CZ の長さ（= ライフ）
+      rates: { report: 0.36, practice: 0.46, professor: 0.78 }, // 成功率（全設定共通）
+    },
+
+    // 初当りの振り分け（追試ボーナス : 単位取得エピソードボーナス = 1:1）
+    hit: { bonus: 0.5, episode: 0.5 },
+
+    // 追試ボーナス：20G
     bonus: {
-      games: 15,
-      points: { '777': 100, BOOK3: 100, ATTEND3: 50, RETEST3: 150, MISS: 10, '77BAR': 0 },
-      // 終了時のポイント別ST成功率（上から順に判定。どれにも当たらなければ 0）
-      stRate: [
-        { min: 1000, rate: 0.9 },
-        { min: 700, rate: 0.2 },
-        { min: 400, rate: 0.05 },
-      ],
-      stCertainRate: 0.9, // ST濃厚フラグ付き（6周期天井・通常777）のときの成功率
+      games: 20,
+      points: { '777': 100, BOOK3: 100, ATTEND3: 50, RETEST3: 150, MISS: 10, '77BAR': 0 }, // 1Gごとの加算pt
+      bigPt: { rate: 0.004, pt: 10000 }, // 1Gごとに稀に大量加算
+      stCertainPt: 10000, // これ以上でST濃厚
+      uraCertainPt: 20000, // これ以上で裏・特待生ST濃厚
     },
 
-    // 単位ST：合計15G。残り kakuseiGames G 以下は覚醒、それより前は共闘
-    st: {
-      games: 15,
-      kakuseiGames: 3,
-      bonusPayout: 30,                                  // ST中ボーナス当選の配当（777は通常配当をこれとして扱う）
-      bonusRate: { BOOK3: 0.10, ATTEND3: 0.05, RETEST3: 0.20 }, // 777 は確定、77BAR・MISS は当選なし
+    // 単位取得エピソードボーナス：150枚払い出し。終了後の行き先（重み）
+    episode: {
+      payout: 150,
+      games: 10,
+      next: [['st', 80], ['memory', 15], ['special', 5]],
     },
+
+    // 卒業エピソードボーナス：累計払い出しが threshold 到達後の次回ボーナス
+    graduation: {
+      paidThreshold: 2400,
+      payout: 150,
+      games: 10,
+      tiers: [['honor', 60], ['special', 40]], // 終了後は優等生ST以上（裏は裏振り分けで別途抽選）
+    },
+
+    // ST（単位ST・優等生・特待生・裏・特待生）：各25G
+    st: {
+      games: 25,
+      kakuseiGames: 3,    // 単位STの残りがこの G 以下で「覚醒」表示
+      normal: { chanceWin: 0.25, baseRate: 0.031 }, // 単位ST：チャンス目での当選率と、毎Gの基礎当選率（継続 約76%）
+      continueRate: { honor: 0.83, special: 0.89, ura: 0.96 }, // 上位STの継続率（25G内に1回以上当選）
+      payoutGames: 4,     // 払い出し決定パートの長さ
+      payoutValues: [[50, 30], [100, 25], [150, 20], [200, 12], [250, 8], [300, 5]], // 払い出し枚数（枚, 重み）
+      promote: { rate: 0.5, values: [[1000, 70], [2000, 25], [3000, 5]] }, // 300枚のとき昇格
+      afterUra: 'honor',  // 裏・特待生ST終了後に入るST
+    },
+
+    // 校舎回想：70G。100ptごとに最大4段階
+    memory: {
+      games: 70,
+      stagePoints: 100,
+      maxStage: 4,
+      points: { '777': 50, BOOK3: 30, ATTEND3: 30, RETEST3: 50, MISS: 3, '77BAR': 3 }, // 1Gごとの加算pt
+      flameExtra: [0, 1, 2, 4, 4], // 到達段階ごとの焔の上乗せG（段階0〜4）
+      uraMultiplier: 2,            // 4段階で裏振り分け2倍
+    },
+
+    // 再履修の焔：基礎3G+上乗せ。チャンス目成立時の freezeRate でフリーズ（= 成功）
+    flame: { baseGames: 3, freezeRate: 0.25 },
+  },
+
+  // 校正用（#35 ではこの2係数だけを調整する。添字は 設定1〜6）
+  calibration: {
+    bonusRateScale: [1, 1, 1, 1, 1, 1], // 周期抽選・CZ成功率に掛ける（天井の100%は変えない）
+    payoutScale: [1, 1, 1, 1, 1, 1],    // すべての払い出し枚数に掛ける（端数は繰り越し）
   },
 
   // 待ち時間（ミリ秒）
