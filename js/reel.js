@@ -1,40 +1,96 @@
 // 【担当 B】3 本のリールを回し、指定された絵柄で止める。
-// 今は仮実装：回転中は絵柄を高速で切り替え、止めると指定の絵柄を出すだけ。
+// 各リールは縦に流れる帯（.strip）。中央（data-pos="0"）の絵柄が当たりライン上の絵柄。
+// 止めるときは、指定の絵柄を先に中央へ置いてから帯を滑り込ませるので、
+// アニメーションの有無や途中キャンセルに関係なく、表示される絵柄は指定と一致する。
+// タイマーは使わない（動きはすべて Web Animations。作り直す前に必ず cancel する）。
 window.Killslot = window.Killslot || {};
 
 Killslot.reels = (function () {
   const SYMBOLS = ['7', 'BAR'];
-  const timers = [null, null, null];
+  const IDLE = ['7', '7', '?'];
 
-  function el(index) {
-    return document.querySelector(`.reel[data-index="${index}"] .symbol`);
+  const CELL = 46;           // 1 コマの高さ（リール窓に対する %）。style.css の .strip .symbol と合わせる
+  const STAGGER_MS = 90;     // 回り始めの時間差
+  const SPIN_MS = 150;       // 2 コマ流れる時間
+  const STOP_MS = 500;       // 止める指示から落ち着くまで
+  const STOP_CELLS = 6;      // 止まる前に流れるコマ数
+  const FIRST_CELL = -1;     // 中央より上に用意するコマ
+  const LAST_CELL = STOP_CELLS + 1;
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function reelEl(index) {
+    return document.querySelector(`.reel[data-index="${index}"]`);
+  }
+
+  // 中央が center になるように帯を作り直す。古いアニメーションもここで片付ける
+  function render(index, center) {
+    const reel = reelEl(index);
+    reel.querySelectorAll('.strip').forEach((s) => s.getAnimations().forEach((a) => a.cancel()));
+
+    const strip = document.createElement('div');
+    strip.className = 'strip';
+    const base = Math.max(SYMBOLS.indexOf(center), 0);
+    for (let pos = FIRST_CELL; pos <= LAST_CELL; pos++) {
+      const cell = document.createElement('span');
+      cell.className = 'symbol';
+      cell.dataset.pos = pos;
+      cell.textContent = pos === 0 ? center : SYMBOLS[Math.abs(base + pos) % SYMBOLS.length];
+      cell.style.top = `${(100 - CELL) / 2 + pos * CELL}%`;
+      strip.appendChild(cell);
+    }
+    reel.replaceChildren(strip);
+    reel.classList.remove('is-spinning', 'is-stopped');
+    return strip;
+  }
+
+  // 帯を cells コマぶん上にずらす（0 で指定の絵柄が中央）
+  function shift(cells) {
+    return `translateY(${-cells * CELL}%)`;
   }
 
   function start(index) {
-    clearInterval(timers[index]);
-    let i = 0;
-    timers[index] = setInterval(() => {
-      el(index).textContent = SYMBOLS[i++ % SYMBOLS.length];
-    }, 60);
+    const strip = render(index, SYMBOLS[index % SYMBOLS.length]);
+    reelEl(index).classList.add('is-spinning');
+    // 絵柄は 2 コマで 1 周なので、2 コマ下へ流すのを繰り返すと途切れない
+    strip.animate(
+      [{ transform: shift(2) }, { transform: shift(0) }],
+      {
+        duration: reducedMotion.matches ? SPIN_MS * 4 : SPIN_MS,
+        delay: index * STAGGER_MS,
+        iterations: Infinity,
+      }
+    );
   }
+
+  function stop(index, symbol) {
+    const strip = render(index, symbol);
+    reelEl(index).classList.add('is-stopped');
+    if (reducedMotion.matches) return;
+
+    const blur = (n) => `blur(calc(var(--u) * ${n}))`;
+    strip.animate(
+      [
+        { transform: shift(STOP_CELLS), filter: blur(0.35), easing: 'cubic-bezier(0.2, 0.5, 0.4, 1)' },
+        { transform: shift(-0.16), filter: blur(0), offset: 0.74, easing: 'ease-in-out' }, // 行き過ぎて
+        { transform: shift(0.06), filter: blur(0), offset: 0.88, easing: 'ease-in-out' }, // 跳ね返り
+        { transform: shift(0), filter: blur(0) },
+      ],
+      { duration: STOP_MS }
+    );
+  }
+
+  function resetAll() {
+    IDLE.forEach((symbol, i) => render(i, symbol));
+  }
+
+  resetAll();
 
   return {
     startAll() {
       for (let i = 0; i < 3; i++) start(i);
     },
-    stop(index, symbol) {
-      clearInterval(timers[index]);
-      timers[index] = null;
-      el(index).textContent = symbol;
-    },
-    resetAll() {
-      for (let i = 0; i < 3; i++) {
-        clearInterval(timers[i]);
-        timers[i] = null;
-      }
-      el(0).textContent = '7';
-      el(1).textContent = '7';
-      el(2).textContent = '?';
-    },
+    stop,
+    resetAll,
   };
 })();

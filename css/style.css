@@ -183,7 +183,7 @@ body::after {
   margin-top: calc(var(--u) * -0.22);
   background: linear-gradient(90deg, transparent, var(--red) 12%, var(--red) 88%, transparent);
   box-shadow: 0 0 calc(var(--u) * 1.2) var(--red);
-  opacity: 0.8;
+  opacity: 0.55;
   pointer-events: none;
 }
 
@@ -192,8 +192,6 @@ body::after {
   container-type: size;
   width: calc(var(--u) * 21.5);
   height: calc(var(--u) * 28);
-  display: grid;
-  place-items: center;
   border-radius: calc(var(--u) * 1.2);
   border: calc(var(--u) * 0.5) solid #3b3b3b;
   /* 白いリール面。上下を暗くして円筒っぽく見せる */
@@ -208,9 +206,35 @@ body::after {
   overflow: hidden;
 }
 
+/* 円筒の陰影（絵柄の上にかぶせる） */
+.reel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg,
+    rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.1) 24%, transparent 40%,
+    transparent 60%, rgba(0, 0, 0, 0.1) 76%, rgba(0, 0, 0, 0.6) 100%);
+  pointer-events: none;
+}
+
+/* 縦に流れるリール帯（中身は reel.js が作る） */
+.strip {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.reel.is-spinning .strip { filter: blur(calc(var(--u) * 0.35)); }
+
+.strip .symbol {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 46%; /* reel.js の CELL と合わせる */
+  display: grid;
+  place-items: center;
+}
+
 .symbol {
-  display: block;
-  max-width: 100%;
   font-family: Impact, "Arial Black", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
   /* 「7」も「BAR」も同じ大きさ。リール幅に収まる範囲でいちばん大きく */
   font-size: 46cqw;
@@ -226,6 +250,9 @@ body::after {
     0 calc(var(--u) * 0.35) 0 #4a0508,
     0 0 calc(var(--u) * 1.2) rgba(229, 57, 53, 0.45);
 }
+
+/* 止まった瞬間の衝撃（帯が着地するタイミングに合わせる） */
+.reel.is-stopped { animation: reel-hit 0.22s ease-out 0.34s; }
 
 /* ---------- メッセージ（結果・リーチ） ---------- */
 
@@ -276,6 +303,15 @@ body.is-reach #machine { animation: shake 0.18s linear infinite; }
 body.is-reach #message { animation: reach-flash 0.4s ease-in-out infinite; }
 body.is-reach #reels { box-shadow: 0 0 0 calc(var(--u) * 0.45) var(--gold), 0 0 calc(var(--u) * 6) #ff2a1a, inset 0 calc(var(--u) * 0.8) calc(var(--u) * 2) #000; }
 body.is-reach::before { animation-duration: 6s; }
+/* まだ回っているリールを目立たせる */
+body.is-reach .reel.is-spinning {
+  z-index: 1;
+  border-color: var(--gold-light);
+  animation: reach-reel 0.36s ease-in-out infinite;
+}
+body.is-reach .reel.is-spinning::after {
+  background: linear-gradient(180deg, rgba(255, 40, 20, 0.55), transparent 35%, transparent 65%, rgba(255, 40, 20, 0.55));
+}
 
 /* 単位取得：金色が弾ける */
 body.is-pass {
@@ -333,6 +369,18 @@ body.is-fail .lights { animation: fail-flicker 1.3s linear infinite; }
   75% { transform: translate(calc(var(--u) * 0.25), calc(var(--u) * -0.15)); }
 }
 
+@keyframes reel-hit {
+  0% { transform: translateY(0); filter: brightness(1.5); }
+  35% { transform: translateY(calc(var(--u) * 0.6)); }
+  70% { transform: translateY(calc(var(--u) * -0.2)); }
+  100% { transform: translateY(0); filter: brightness(1); }
+}
+
+@keyframes reach-reel {
+  0%, 100% { transform: scale(1.02); box-shadow: 0 0 calc(var(--u) * 1.5) var(--gold); }
+  50% { transform: scale(1.07); box-shadow: 0 0 calc(var(--u) * 4.5) #ff2a1a, 0 0 calc(var(--u) * 2) var(--gold-light); }
+}
+
 @keyframes reach-flash {
   0%, 100% { transform: scale(1); filter: brightness(1); }
   50% { transform: scale(1.04); filter: brightness(1.5); }
@@ -356,7 +404,10 @@ body.is-fail .lights { animation: fail-flicker 1.3s linear infinite; }
   body::before,
   .title,
   #machine,
-  #message { animation: none !important; }
+  #message,
+  .reel { animation: none !important; }
+  .reel.is-spinning .strip { filter: none; }
+  body.is-reach .reel.is-spinning { box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
   .lights::before,
   .lights::after { animation-duration: 3s !important; }
 }
