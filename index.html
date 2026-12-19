@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>単位スロット</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="machine">
+    <h1 class="title">単位スロット</h1>
+
+    <!-- B: reel.js がここにリールを描く -->
+    <section id="reels" aria-label="リール">
+      <div class="reel" data-index="0"><span class="symbol">7</span></div>
+      <div class="reel" data-index="1"><span class="symbol">7</span></div>
+      <div class="reel" data-index="2"><span class="symbol">?</span></div>
+    </section>
+
+    <!-- B: effects.js がリーチ演出と結果を出す -->
+    <section id="message" aria-live="polite">スペースキーでレバーを引く</section>
+
+    <p class="help">スペース：レバー ／ 1・2・3：リールを止める</p>
+  </main>
+
+  <!-- 開発用パネル（URLに ?debug を付けると表示）。B が各 view 関数を直接試すためのもの -->
+  <aside id="debug" hidden>
+    <strong>debug</strong>
+    <button data-call="startSpin">startSpin()</button>
+    <button data-call="stopReel" data-args='[0,"7"]'>stopReel(0,'7')</button>
+    <button data-call="stopReel" data-args='[1,"7"]'>stopReel(1,'7')</button>
+    <button data-call="stopReel" data-args='[2,"7"]'>stopReel(2,'7')</button>
+    <button data-call="stopReel" data-args='[2,"BAR"]'>stopReel(2,'BAR')</button>
+    <button data-call="showReach">showReach()</button>
+    <button data-call="showResult" data-args='["777"]'>showResult('777')</button>
+    <button data-call="showResult" data-args='["77BAR"]'>showResult('77BAR')</button>
+    <button data-call="reset">reset()</button>
+  </aside>
+
+  <!-- ビルドなしで index.html をダブルクリックしても動くよう、普通の script で読み込む -->
+  <script src="js/config.js"></script>
+  <!-- B の担当 -->
+  <script src="js/sound.js"></script>
+  <script src="js/reel.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/view.js"></script>
+  <script src="js/mock-view.js"></script>
+  <!-- A の担当 -->
+  <script src="js/lottery.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/input.js"></script>
+  <!-- 組み立て -->
+  <script src="js/main.js"></script>
+</body>
+</html>
