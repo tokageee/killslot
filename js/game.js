@@ -2,10 +2,11 @@
 // 自動停止・結果表示の待ち時間・強制リセット・デモモード（結果の固定）に加え、
 // モード（一発勝負 'oneshot' / 遊戯 'play'）と、遊戯のメダル・設定・フルスペックの状態遷移を持つ。
 //
-// 遊戯の状態（getHud().state）：
-//   'normal'（通常）→ 'cz'（補講チャンス）→ 'bonus'（追試ボーナス）／'episode'（単位取得エピソードボーナス）
-//   → 'st'（単位ST／優等生／特待生／裏・特待生。種類は stTier）→ 'payout'（払い出し決定パート）
-//   → 'memory'（校舎回想）→ 'flame'（再履修の焔）→ 'graduation'（卒業エピソードボーナス）
+// 遊戯の状態（内部の phase。getHud().state は下の契約名に変換して返す）：
+//   'normal'（通常）→ 'cz'（補講チャンス：czReport / czPractice / czProfessor）→ 'bonus'（bonusRetest：追試ボーナス）
+//   ／'episode'（bonusEpisode：単位取得エピソードボーナス）→ 'st'（st / stHonor / stSpecial / stUra）
+//   → 'payout'（stAttack：払い出し決定パート）→ 'memory'（校舎回想）→ 'flame'（再履修の焔）
+//   → 'graduation'（bonusGraduation：卒業エピソードボーナス）
 window.Killslot = window.Killslot || {};
 
 Killslot.createGame = function createGame(view, config = Killslot.config) {
@@ -68,6 +69,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   let stLeft, stTier, payoutAmount, payoutPaid;
   let memoryLeft, memoryPoint, memoryStage, flameLeft;
   let event; // 結果確定時に設定し、次のレバー操作で null に戻す
+  let debugging = false; // debugSetState 後は true。以降のゲームはすべて demo 扱い（統計に記録しない）
 
   function stoppedCount() {
     return stopped.filter(Boolean).length;
@@ -381,6 +383,20 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     draw = makeDraw();
   }
 
+  // getHud().state の契約名：内部の phase を、種類（czType・stTier）に応じた名前へ変換する
+  function contractState() {
+    switch (phase) {
+      case 'cz':
+        return { report: 'czReport', practice: 'czPractice', professor: 'czProfessor' }[czType] || 'czReport';
+      case 'bonus': return 'bonusRetest';
+      case 'episode': return 'bonusEpisode';
+      case 'payout': return 'stAttack';
+      case 'graduation': return 'bonusGraduation';
+      case 'st': return { honor: 'stHonor', special: 'stSpecial', ura: 'stUra' }[stTier] || 'st';
+      default: return phase; // normal / memory / flame
+    }
+  }
+
   const game = {
     get state() { return flow; },
     get mode() { return mode; },
@@ -390,6 +406,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     // 回転中は無視。切替時は待機に戻す（遊戯の状態は保持）
     setMode(next) {
       if (!MODES.includes(next) || flow === 'spinning') return false;
+      debugging = false; // 通常プレイ開始でデバッグ中を解除
       clearTimers();
       draw = null;
       stopped = [false, false, false];
@@ -413,6 +430,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
 
     // 遊戯モード全体を初期化する（設定は変えない。キー割当なし）
     resetPlay() {
+      debugging = false;
       medals = pc.startMedals;
       games = 0;
       refills = 0;
@@ -432,7 +450,8 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       showHud();
     },
 
-    // 状態外の数値は 0、該当しない列挙値は null（undefined は返さない）
+    // 状態外の数値は 0、該当しない列挙値は null（undefined は返さない）。
+    // state は契約名で返す（内部の phase は変えず、出口で変換する）
     getHud() {
       const inNormal = phase === 'normal';
       const inCounting = phase === 'normal' || phase === 'cz';
@@ -445,7 +464,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         retestBonus,
         refills,
         debugSetting: setting,
-        state: phase,
+        state: contractState(),
         cycle: inNormal ? cycle : 0,
         cycleGame: inNormal ? cycleGame : 0,
         cyclePoint: inNormal ? cyclePoint : 0,
@@ -471,6 +490,107 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         event,
       };
     },
+
+    // デバッグ用：遊戯モードの状態へ直接ジャンプする。回転中・結果待ち中は強制リセット（タイマー停止）してから遷移する。
+    // 以降のゲームはすべて demo 扱いで統計に記録しない。resetPlay() か setMode()（通常プレイ開始）で解除。
+    //
+    // state（契約名）：normal / czReport / czPractice / czProfessor / bonusRetest / bonusEpisode /
+    //   st / stAttack / memory / flame / stHonor / stSpecial / stUra / bonusGraduation
+    //   （短い名前 cz / bonus / episode / payout / graduation もエイリアスとして使える）
+    // opts：{ stPhase:'kakusei'（ST系で残り3G）, czType, points, tier, stage(0〜4), amount, stLeft }
+    //   初期値：ST・上位ST 25G／追試ボーナス 20G／CZ 3G／校舎回想 70G／焔 3G／払い出し決定 4G／エピソード払い出し 0（上限150）
+    debugSetState(stateName, opts) {
+      const o = opts || {};
+      const ALIAS = {
+        normal: ['normal'],
+        czReport: ['cz', { czType: 'report' }],
+        czPractice: ['cz', { czType: 'practice' }],
+        czProfessor: ['cz', { czType: 'professor' }],
+        bonusRetest: ['bonus'],
+        bonusEpisode: ['episode'],
+        st: ['st', { tier: 'normal' }],
+        stAttack: ['payout'], // tier は opts.tier（省略で normal）
+        memory: ['memory'],
+        flame: ['flame'],
+        stHonor: ['st', { tier: 'honor' }],
+        stSpecial: ['st', { tier: 'special' }],
+        stUra: ['st', { tier: 'ura' }],
+        bonusGraduation: ['graduation'],
+        // 短い名前（エイリアス）
+        cz: ['cz'],
+        bonus: ['bonus'],
+        episode: ['episode'],
+        payout: ['payout'],
+        graduation: ['graduation'],
+      };
+      if (!Object.prototype.hasOwnProperty.call(ALIAS, stateName)) return false;
+      const state = ALIAS[stateName][0];
+      const fixed = ALIAS[stateName][1] || {};
+      // 名前が決めるもの（czType・tier）は名前を優先し、決めないものだけ opts を使う
+      const czTypeOpt = fixed.czType || o.czType;
+      const tierOpt = fixed.tier || o.tier;
+      // 回転中・結果待ち中でも、強制リセットしてから遷移する
+      clearTimers();
+      draw = null;
+      stopped = [false, false, false];
+      forced = null;
+      flow = 'idle';
+      mode = 'play';
+      debugging = true;
+      retestBonus = false;
+      view.reset();
+
+      resetNormalCounters();
+      event = null;
+      phase = state;
+      switch (state) {
+        case 'cz': {
+          czType = ['report', 'practice', 'professor'].includes(czTypeOpt) ? czTypeOpt : 'report';
+          czLeft = pc.cz.games;
+          czQ = 1 - Math.pow(1 - clamp01(pc.cz.rates[czType] * cal.bonusRateScale[si()]), 1 / pc.cz.games);
+          break;
+        }
+        case 'bonus':
+          bonusLeft = pc.bonus.games;
+          bonusPoint = Number(o.points) || 0;
+          bonusStCertain = false;
+          break;
+        case 'episode':
+        case 'graduation': {
+          const c = state === 'episode' ? pc.episode : pc.graduation;
+          bonusLeft = c.games;
+          episodePaid = 0;
+          episodeUnit = c.payout / c.games;
+          break;
+        }
+        case 'st':
+        case 'payout':
+          stTier = ['normal', 'honor', 'special', 'ura'].includes(tierOpt) ? tierOpt : 'normal';
+          stLeft = Number(o.stLeft) > 0 ? Math.floor(o.stLeft) : pc.st.games;
+          if (state === 'st' && o.stPhase === 'kakusei' && !(Number(o.stLeft) > 0)) stLeft = pc.st.kakuseiGames; // 覚醒（残り3G）
+          if (state === 'payout') {
+            bonusLeft = pc.st.payoutGames;
+            payoutAmount = Number(o.amount) > 0 ? Number(o.amount) : pc.st.payoutValues[0][0];
+            payoutPaid = 0;
+          }
+          break;
+        case 'memory':
+          memoryLeft = pc.memory.games;
+          memoryPoint = 0;
+          memoryStage = 0;
+          break;
+        case 'flame':
+          memoryStage = Math.max(0, Math.min(pc.memory.maxStage, Math.floor(Number(o.stage) || 0)));
+          flameLeft = pc.flame.baseGames + pc.memory.flameExtra[memoryStage];
+          break;
+        default:
+          break;
+      }
+      showHud();
+      return true;
+    },
+
+    get debugging() { return debugging; },
 
     // 画面なし・待ち時間なしで1ゲーム進める（スペック校正用・テスト用）。戻り値は結果
     simulateSpin() {
@@ -515,7 +635,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       if (stoppedCount() === 3) {
         clearTimers();
         const result = draw.result;
-        const demo = !!draw.demo;
+        const demo = !!draw.demo || debugging;
         const small = mode === 'play' && result !== '777' && result !== '77BAR';
         const delay = small ? config.resultDelayMs.small : config.resultDelayMs.default;
         // 結果表示までの待ち（この間 flow は 'spinning' のままレバーを受け付けない）
