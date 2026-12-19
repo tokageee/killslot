@@ -2,7 +2,7 @@
 // この関数名と引数は 2 人の取り決めなので、変えるときは必ず相談する。
 // 絵柄は文字列 '7' / 'BAR' / 'BOOK' / 'ATTEND' / 'RETEST'。
 // 結果は '777'（単位取得）/ '77BAR'（落単）/ 'BOOK3' / 'ATTEND3' / 'RETEST3'（小役）/ 'MISS'（はずれ）/
-// 'COMPOSITE'（全科目チャンス）/ 'ALLSTAR'（全単位取得）。
+// 'COMPOSITE'（全科目チャンス）/ 'ALLSTAR'（全単位取得）/ 'BELL'（ベル）。
 // showHud(hud) は任意の受け口。モード選択（クリック／G キー）の表示もここで扱う。
 window.Killslot = window.Killslot || {};
 
@@ -12,10 +12,83 @@ Killslot.createView = function createView() {
   const sound = Killslot.sound;
 
   // 結果ごとの音（未知の結果は落単と同じ扱い）
-  const RESULT_SOUNDS = { '777': 'pass', BOOK3: 'book', ATTEND3: 'attend', RETEST3: 'retest', MISS: 'miss', COMPOSITE: 'composite', ALLSTAR: 'allstar' };
+  const RESULT_SOUNDS = { '777': 'pass', BOOK3: 'book', ATTEND3: 'attend', RETEST3: 'retest', MISS: 'miss', COMPOSITE: 'composite', ALLSTAR: 'allstar', BELL: 'bell' };
   // レバーを引くと game.js は reset() の直後に startSpin() を呼ぶ。
   // その場合だけ再試験チャンスの札を次の回転へ引き継ぐ（R キーなどの reset 単独では消える）
   let carryRetest = false;
+
+  /* ---------- 押し順の表示 ---------- */
+
+  // pushOrder は「止めるリールを順に並べたもの」。[1, 0, 2]（0始まり）、[2, 1, 3]（1始まり）、'213' を受け付ける。
+  // それ以外の形は何も出さない
+  function parseOrder(value) {
+    const list = typeof value === 'string' ? value.split('') : value;
+    if (!Array.isArray(list) || list.length !== 3) return null;
+    const nums = list.map(Number);
+    const base = Math.min(...nums);
+    const reelsInOrder = nums.map((n) => n - base);
+    return (base === 0 || base === 1) && [0, 1, 2].every((i) => reelsInOrder.includes(i)) ? reelsInOrder : null;
+  }
+
+  function setOrder(order) {
+    document.querySelectorAll('.reel').forEach((reel) => {
+      const nth = order ? order.indexOf(Number(reel.dataset.index)) : -1;
+      if (nth < 0) delete reel.dataset.push;
+      else reel.dataset.push = nth + 1;
+    });
+  }
+
+  function renderPush(hud) {
+    const game = Killslot.game;
+    const done = !!game && game.state === 'result'; // 全部止まったあとは番号を消す
+    setOrder(done ? null : parseOrder(hud.pushOrder));
+    $('spill').hidden = hud.pushResult !== 'miss';
+  }
+
+  /* ---------- オートモード（A キーで切替、ほかのキーで解除） ---------- */
+
+  const AUTO = { first: 500, gap: 300, next: 700, show: 4500 };
+  let autoTimer = null;
+  let autoOn = false;
+  let autoStops = 0; // この回転で止めた本数
+
+  function autoStep() {
+    const game = Killslot.game;
+    let wait = 200; // 結果が出るまで待つ
+    if (game.state === 'spinning') {
+      if (autoStops < 3) {
+        game.pressStop(autoStops); // 左・中・右の順
+        autoStops += 1;
+        if (autoStops < 3) wait = AUTO.gap;
+      }
+    } else if (autoStops === 3) {
+      // 結果が出た直後。通知書や告知があるときは、読める時間だけ長く待つ
+      autoStops = 0;
+      const busy = game.getHud().event || /is-pass|is-fail/.test(document.body.className);
+      wait = busy ? AUTO.show : AUTO.next;
+    } else {
+      game.pullLever();
+      autoStops = 0;
+      wait = AUTO.first;
+    }
+    autoTimer = setTimeout(autoStep, wait);
+  }
+
+  function setAuto(on) {
+    clearTimeout(autoTimer);
+    autoOn = on && !!Killslot.game;
+    $('auto').hidden = !autoOn;
+    if (!autoOn) return;
+    autoStops = 0;
+    // 回転中に ON にしたときは、残っているリールを順に止める（止まっているリールの指示は無視される）
+    autoTimer = setTimeout(autoStep, AUTO.gap);
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (autoOn) setAuto(false); // 解除したキーの本来の動作はそのまま働く
+    else if (e.key === 'a' || e.key === 'A') setAuto(true);
+  });
 
   /* ---------- モード表示と遊戯HUD ---------- */
 
@@ -176,6 +249,7 @@ Killslot.createView = function createView() {
     if (shownMode === 'play') renderHud(hud);
     renderSetting(hud);
     renderAmbient(hud);
+    renderPush(hud);
     // ST残り3G以下（覚醒）は「3→2→1」を液晶に出す
     // 上位STは表示キーが 'kakusei' にならないので、stPhase で判定する（stPhase は ST 中だけ入る）
     const counting = shownMode === 'play' && hud.stPhase === 'kakusei' && hud.stLeft >= 1 && hud.stLeft <= 3;
@@ -292,11 +366,17 @@ Killslot.createView = function createView() {
       updateHud(readHud(), false); // メダル消費とゲーム数をすぐ反映する
       reels.startAll();
       sound.play('spin');
+      // この回転の押し順（pushOrder の無い game では何も出ない）
+      $('spill').hidden = true;
+      const game = Killslot.game;
+      setOrder(game && game.state === 'spinning' ? parseOrder(game.getHud().pushOrder) : null);
     },
 
     // index 番目（0〜2）のリールを symbol で止める
     stopReel(index, symbol) {
       const slid = reels.stop(index, symbol, reaching);
+      const reel = document.querySelector(`.reel[data-index="${index}"]`);
+      delete reel.dataset.push;
       reaching = false;
       sound.play(slid ? 'slide' : 'stop');
     },
@@ -326,6 +406,8 @@ Killslot.createView = function createView() {
       effects.setRetest(false);
       effects.clear();
       $('hud-delta').textContent = '';
+      setOrder(null);
+      $('spill').hidden = true;
       reels.resetAll();
     },
   };
@@ -384,6 +466,8 @@ Killslot.createView = function createView() {
       (game) => game.debugSetState('normal', { nextHint: 'sakura' }));
     add('HUD 焔 最終G', Object.assign({}, sample, stateOf('flame'), { flameLeft: 1,
       flameInfo: { chanceRate: 1 / 3, freezeRate: 0.25, finalGame: true, left: 1 } }));
+    add('HUD 押し順 中左右', Object.assign({}, sample, { pushOrder: [1, 0, 2] }));
+    add('HUD こぼし', Object.assign({}, sample, { pushResult: 'miss' }));
     add('HUD 一発勝負', Object.assign({}, sample, { mode: 'oneshot' }));
     add('HUD 旧形式', { mode: 'play', medals: 100, state: 'normal', cycle: 2, cycleGame: 7, event: null });
     Object.keys(eventState).forEach((name) => {

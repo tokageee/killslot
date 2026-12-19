@@ -8,9 +8,9 @@ window.Killslot = window.Killslot || {};
 Killslot.reels = (function () {
   // 帯に並ぶ順番（この 1 周を繰り返す）。
   // 7 と落単（BAR）は隣同士にする：リーチの滑りで、両方が同時に見える位置まで同じ動きにするため
-  const SYMBOLS = ['7', 'BAR', 'BOOK', 'ATTEND', 'RETEST'];
+  const SYMBOLS = ['7', 'BAR', 'BOOK', 'ATTEND', 'RETEST', 'BELL'];
   // リール面に描く文字（ここに無い絵柄は文字列をそのまま出す）
-  const GLYPHS = { BAR: '落単', BOOK: '本', ATTEND: '出', RETEST: '再' };
+  const GLYPHS = { BAR: '落単', BOOK: '本', ATTEND: '出', RETEST: '再', BELL: '鐘' };
   const IDLE = ['7', '7', '?'];
 
   const CELL = 46;           // 1 コマの高さ（リール窓に対する %）。style.css の .strip .symbol と合わせる

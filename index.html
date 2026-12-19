@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <p id="auto" class="auto-badge" role="status" hidden>オート中<small>何かキーで解除</small></p>
+
   <main id="machine">
     <!-- 左右のLED柱（状態色に連動） -->
     <div class="pillar pillar-left" aria-hidden="true"></div>
@@ -35,6 +37,7 @@
     <!-- 2. 中央パネル（炎と光の中にリール） -->
     <div class="stage">
       <p id="flame-info" class="flame-info" hidden></p>
+      <p id="spill" class="spill" role="status" hidden>こぼし…</p>
       <!-- B: reel.js がここにリールを描く -->
       <section id="reels" aria-label="リール">
         <div class="reel" data-index="0"><span class="symbol">7</span></div>
@@ -71,7 +74,7 @@
       <div class="hud-cell"><dt>ゲーム数</dt><dd id="hud-games">0</dd></div>
     </dl>
 
-    <p class="help">スペース：レバー ／ 1・2・3：リールを止める</p>
+    <p class="help">スペース：レバー ／ 1・2・3：リールを止める ／ A：オート</p>
   </main>
 
   <!-- B: sound.js がミュート中だけ表示する -->
@@ -101,6 +104,8 @@
     <button data-call="showResult" data-args='["ATTEND3"]'>showResult('ATTEND3')</button>
     <button data-call="showResult" data-args='["RETEST3"]'>showResult('RETEST3')</button>
     <button data-call="showResult" data-args='["MISS"]'>showResult('MISS')</button>
+    <button data-call="stopReel" data-args='[0,"BELL"]'>stopReel(0,'BELL')</button>
+    <button data-call="showResult" data-args='["BELL"]'>showResult('BELL')</button>
     <button data-call="showResult" data-args='["COMPOSITE"]'>showResult('COMPOSITE')</button>
     <button data-call="showResult" data-args='["ALLSTAR"]'>showResult('ALLSTAR')</button>
     <button data-demo="slide">通し：リーチ滑り</button>
