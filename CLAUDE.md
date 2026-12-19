@@ -2,17 +2,72 @@
 
 単位スロット（killslot）。ハッカソン用の静的 Web アプリ。詳細は README.md。
 
+## 体制
+
+- 2人で開発する。担当はファイル単位で分ける。触るファイルが被らないことが最優先。
+- NEW（A・バックエンド主体：抽選・入力・状態管理・結果データ）
+  - `js/lottery.js` `js/game.js` `js/input.js` `js/mock-view.js` `js/config.js`
+- トカゲ（B・フロントエンド全体：筐体・リール・レバー/ボタン・当たり演出・背景・結果画面・画面全体の組み立て）
+  - `js/view.js` `js/reel.js` `js/effects.js` `js/sound.js` `css/style.css` `index.html`
+- フロント側はロジックのファイルを、ロジック側はUIのファイルを原則変更しない。
+- 共通ファイル（`index.html` の script 読み込み順、`js/config.js` の数値以外、README、CLAUDE.md）は、担当者以外は原則変更しない。
+- ライブラリの追加・削除は、勝手に行わず先に相手へ声をかける。
+- 頼まれていない全体リファクタ、フォーマット整形、ついでの修正はしない。
+
 ## 守ること
 
 - フレームワーク・ビルドツールは入れない。`index.html` をダブルクリックで開いても動くこと（普通の `<script>` で読み込む）
 - `index.html` の script 読み込み順：config → sound → reel → effects → view → mock-view → lottery → game → input → main
-- 担当を分ける：A（抽選・入力・状態管理・結果データ）は `js/lottery.js` `js/game.js` `js/input.js` `js/mock-view.js`、B（見た目・音）は `js/view.js` `js/reel.js` `js/effects.js` `js/sound.js` `css/style.css`。A の作業で B のファイルは変更しない
-- view の 5 関数（`startSpin()` / `stopReel(index, symbol)` / `showReach()` / `showResult(result)` / `reset()`）の名前と引数は変えない。変えるときは A・B で相談する
 - 確率・キー・待ち時間などの数値は `js/config.js` だけで変える
 - 絵柄は文字列 `'7'` と `'BAR'`、結果は `'777'`（単位取得）と `'77BAR'`（落単）
 
+## 状態の形（固定する）
+
+UIは状態を受け取って表示するだけにし、ロジック側の形を勝手に変えない。
+つなぎ目は view の5関数で固定する。
+
+- `startSpin()`
+- `stopReel(index, symbol)`（symbol は `'7'` か `'BAR'`）
+- `showReach()`
+- `showResult(result)`（result は `'777'` か `'77BAR'`）
+- `reset()`
+
+名前と引数を変えたくなったら、先に相手へ伝えて、両方の作業を止めてから変える。
+
+## ブランチとマージ
+
+- 作業前に必ずデフォルトブランチ（main作成後は main）を pull して、そこからブランチを切る。
+- ブランチ名は `feat/名前-作業内容`。
+- 1パーツできたら、完成を待たずにすぐPRを出してマージする。目安は1時間ごと。
+- マージしたら相手に「main更新したよ」と伝える。相手は pull してから続きをやる。
+- 長くブランチを抱えない。抱えるほどコンフリクトが大きくなる。
+- force push・履歴の書き換えはしない。
+
+## Claude Code への指示の型
+
+毎回、担当範囲を明記してから頼む。
+
+> 担当は[担当パーツ]だけ。触っていいのは[担当ファイル]だけ。
+> 相手の担当ファイル、共通ファイル、設定ファイルは変更しないで。
+> 全体のリファクタやフォーマットもしないで。
+> 終わったら変更ファイル一覧と git diff --stat の結果を見せて。
+
+終わったら自分でも git status と git diff --stat を見て、想定外のファイルが変わっていたら戻す。
+
 ## 確認方法
 
-- 構文：`node --check js/*.js`（1 ファイルずつ）
+- 構文：`node --check js/*.js`（1ファイルずつ）
 - 動作：`index.html?mock` を開き、コンソールで進行を確認する
-- 作業は `main` 向けの PR で入れる。force push・履歴の書き換えはしない
+- 見た目：`index.html?debug` で view 関数を直接呼んで確認する
+
+## 統合の締切
+
+- 12/19 夕食前：全員いったんマージする。
+- 12/20 13:30ごろ：新機能は止めて、統合と発表準備だけにする（15:00発表）。
+
+## コンフリクトが起きたら
+
+- 慌てて force 系のコマンドを使わない。
+- まず git status で対象ファイルを確認し、そのファイルの担当者と一緒に直す。
+- 解消前に `git branch backup-作業名` で退避ブランチを作る。
+- AIにコンフリクト解消を丸投げしない。相手の変更の意図を確認してから直す。
