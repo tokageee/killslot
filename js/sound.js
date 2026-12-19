@@ -6,6 +6,7 @@ window.Killslot = window.Killslot || {};
 Killslot.sound = (function () {
   const VOLUME = 0.45;        // 全体の音量
   const LANDING_S = 0.29;     // 絵柄が中央を通過するまで（reel.js の停止アニメーション。行き過ぎの頂点は約0.37秒だが、体感の着地は中央通過の約0.29秒）
+  const SLIDE_LAND_S = 1.0;   // リーチ滑りで絵柄が中央に来るまで（reel.js の SLIDE_LAND）
   const CARD_S = 0.45;        // 成績通知書が出るまで（effects.js の CARD_DELAY_MS）
   const STAMP_S = CARD_S + 0.65; // スタンプが押されるまで（style.css の stamp-in）
 
@@ -159,6 +160,20 @@ Killslot.sound = (function () {
       if (n === 3 && groups.has('spin')) stopGroup('spin', land);
     },
 
+    // リーチ後の最後の1本：鼓動を止め、滑る間は段々上がる音、中央に来た瞬間に「ドン」
+    slide(now) {
+      stopGroup('reach');
+      if (groups.has('spin')) stopGroup('spin');
+      stopCount = 3;
+      noise('fx', now, { dur: 0.03, vol: 0.35, freq: 3200, q: 2 });
+      [392, 440, 523, 587, 659, 784, 880].forEach((freq, i) => {
+        tone('fx', now + 0.1 + i * 0.125, { freq, dur: 0.11, vol: 0.14 + i * 0.02, type: 'square', attack: 0.01 });
+      });
+      const land = now + SLIDE_LAND_S;
+      tone('fx', land, { freq: 220, to: 40, dur: 0.4, vol: 0.85 });
+      noise('fx', land, { dur: 0.14, vol: 0.4, freq: 700, filter: 'lowpass' });
+    },
+
     // 心臓の鼓動＋控えめな警告音
     reach(now) {
       stopGroup('reach');
@@ -195,6 +210,9 @@ Killslot.sound = (function () {
         tone('result', at + d, { freq: freq / 2, to: to / 2, dur, vol: 0.28, type: 'square', attack: 0.02 });
       });
       stamp(now + STAMP_S, 0.85);
+      // 重いスタンプ：さらに低い一撃と地響き
+      tone('result', now + STAMP_S, { freq: 70, to: 26, dur: 0.75, vol: 0.9 });
+      noise('result', now + STAMP_S, { dur: 0.4, vol: 0.45, freq: 180, filter: 'lowpass' });
     },
 
     // ここから小役と MISS：通知書が出ないので、すぐ鳴る短い音だけ（スタンプ音なし）
@@ -254,6 +272,26 @@ Killslot.sound = (function () {
       [784, 988, 1175, 1568].forEach((freq, i) => {
         tone('result', now + i * 0.06, { freq, dur: i === 3 ? 0.25 : 0.07, vol: 0.18, type: 'square', attack: 0.01 });
       });
+    },
+
+    // STボーナスで残りゲーム数が伸びるとき
+    stBonusUp(now) {
+      SOUNDS.stBonus(now);
+      // 数字が伸びる音（時刻は effects.js の COUNT に合わせる）：8刻み → 間 → 7刻み → 締め
+      for (let i = 0; i < 8; i++) {
+        tone('result', now + 0.42 + i * 0.07, { freq: 660 + i * 40, dur: 0.05, vol: 0.12, type: 'square' });
+      }
+      for (let i = 0; i < 7; i++) {
+        tone('result', now + 1.5 + i * 0.09, { freq: 1100 + i * 90, dur: 0.06, vol: 0.15, type: 'square' });
+      }
+      tone('result', now + 2.13, { freq: 2093, dur: 0.45, vol: 0.2, type: 'triangle' });
+    },
+
+    // ST覚醒のカウントダウン：低い鼓動を1回
+    count(now) {
+      stopGroup('count');
+      tone('count', now + 0.3, { freq: 98, to: 60, dur: 0.22, vol: 0.55 });
+      tone('count', now + 0.3, { freq: 1480, dur: 0.08, vol: 0.12 });
     },
 
     // 周期スルー：短く下がる音

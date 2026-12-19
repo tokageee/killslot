@@ -330,6 +330,10 @@ body::after {
 /* 止まった瞬間の衝撃（帯が着地するタイミングに合わせる） */
 .reel.is-stopped { animation: reel-hit 0.22s ease-out 0.29s; }
 
+/* リーチ後の滑り：中央に来る瞬間（reel.js の SLIDE_LAND）に衝撃を合わせる */
+.reel.is-stopped.is-sliding { animation: reel-hit 0.3s ease-out 1s; }
+.reel.is-sliding { border-color: var(--gold-light); box-shadow: 0 0 calc(var(--u) * 3) var(--gold); }
+
 /* ---------- 操作デッキ ---------- */
 
 .deck {
@@ -695,6 +699,46 @@ body.is-memorystep #message { white-space: pre-line; text-align: center; }
 body.is-cyclemiss { --msg-color: #c4c9d8; --msg-glow: rgba(140, 146, 170, 0.6); }
 body.is-cyclemiss #message { animation: fail-flicker 1.2s linear 1; }
 
+/* ST覚醒のカウントダウン：「単位」の印章の代わりに、液晶の左へ残り数字を出す */
+body.is-countdown #message { padding: 0 calc(var(--u) * 2) 0 calc(var(--u) * 19); font-size: calc(var(--u) * 4.4); line-height: 1.25; }
+body.is-countdown #message::before {
+  content: attr(data-count);
+  z-index: 0;
+  left: calc(var(--u) * 9.5);
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 12);
+  transform: translate(-50%, -50%);
+  font-size: calc(var(--u) * 8.5);
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 calc(var(--u) * 3) #ff3fd2;
+  border: calc(var(--u) * 1) double #ffd24a;
+  background: rgba(40, 0, 36, 0.85);
+  animation: count-beat 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+/* STボーナス：デッキの上で「+NG」が伸びる */
+.gain {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-family: Impact, "Arial Black", system-ui, sans-serif;
+  font-size: calc(var(--u) * 11);
+  color: #fff1a8;
+  -webkit-text-stroke: calc(var(--u) * 0.3) #5a2a00;
+  paint-order: stroke fill;
+  text-shadow: 0 0 calc(var(--u) * 3) #ffb300;
+  background: rgba(8, 2, 6, 0.86);
+  border-radius: inherit;
+}
+.gain.is-held { color: #fff; }
+.gain.is-second { color: #ff9ae8; font-size: calc(var(--u) * 13); text-shadow: 0 0 calc(var(--u) * 4) #ff3fd2; }
+body.is-counting .hud-cell:has(#hud-left) { border-color: #ffd24a; box-shadow: 0 0 calc(var(--u) * 2.5) #ffd24a; }
+body.is-counting #hud-left { color: #ffe27a; }
+
 /* ---------- 遊戯HUD ---------- */
 
 /* 4列×3段（状態名は2列ぶん）。HUD のぶん、遊戯モードはリール窓と液晶の文字を少し詰める */
@@ -844,6 +888,17 @@ body.is-pass .report {
   outline-color: #b8860b;
   box-shadow: 0 0 0 calc(var(--u) * 0.6) var(--gold), 0 0 calc(var(--u) * 6) #ffd24a;
 }
+/* 自動書記：文字が順に現れる */
+.report-row dd.is-writing span { white-space: pre; animation: write-in 0.12s ease-out both; }
+
+/* 落単のスタンプは大きく、速く落とす（着く時刻は他と同じ） */
+body.is-fail .report-stamp {
+  width: calc(var(--u) * 20);
+  height: calc(var(--u) * 20);
+  border-width: calc(var(--u) * 1.4);
+  animation: stamp-slam 0.16s cubic-bezier(0.7, 0, 1, 1) 0.49s both;
+}
+
 body.is-pass .report-verdict { color: #a86f00; text-shadow: 0 calc(var(--u) * 0.35) 0 #ffe27a; }
 
 body.is-fail .report {
@@ -875,12 +930,12 @@ body.is-fail .report-verdict { color: #9c0d12; }
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 50%, #fffbe0, rgba(255, 210, 74, 0.6) 35%, transparent 70%);
-  animation: flash 0.9s ease-out both;
+  background: radial-gradient(circle at 50% 50%, #ffffff, #ffd24a 30%, rgba(255, 180, 0, 0.6) 60%, rgba(255, 170, 0, 0.25) 100%);
+  animation: gold-flash 1.3s ease-out both;
 }
 .fx-fail {
-  background: radial-gradient(ellipse at 50% 45%, transparent 28%, rgba(0, 0, 10, 0.82) 75%);
-  animation: fade-in 0.8s ease-out both;
+  background: radial-gradient(ellipse at 50% 45%, rgba(0, 0, 8, 0.35) 12%, rgba(0, 0, 8, 0.95) 68%);
+  animation: fade-in 0.45s ease-out both;
 }
 .confetti {
   position: absolute;
@@ -910,7 +965,24 @@ body.is-fail .report-verdict { color: #9c0d12; }
   to { opacity: 0.9; transform: rotate(-14deg) scale(1); }
 }
 
-@keyframes flash { from { opacity: 1; } to { opacity: 0; } }
+@keyframes gold-flash {
+  0% { opacity: 1; }
+  25% { opacity: 0.25; }
+  40% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes stamp-slam {
+  from { opacity: 0; transform: rotate(10deg) scale(4.2); }
+  to { opacity: 1; transform: rotate(-14deg) scale(1); }
+}
+
+@keyframes write-in { from { opacity: 0; } to { opacity: 1; } }
+
+@keyframes count-beat {
+  from { scale: 1.8; opacity: 0; }
+  to { scale: 1; opacity: 1; }
+}
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
@@ -1008,7 +1080,8 @@ body.is-fail .report-verdict { color: #9c0d12; }
   .modebar button,
   .hud-cell,
   .fx,
-  .fx::before { animation: none !important; }
+  .fx::before,
+  body.is-countdown #message::before { animation: none !important; }
   .fx-pass::before { display: none; }
   .reel.is-spinning .strip { filter: none; }
   body.play-kakusei .hud-state, body.mode-play:is(.play-kakusei, .play-stUra, .play-bonusGraduation) #machine,

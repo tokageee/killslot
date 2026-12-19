@@ -45,6 +45,9 @@ Killslot.createView = function createView() {
   let lastMedals = null;    // メダル増減の表示用
   let handledEvent = null;  // 同じ出来事で通知書を二重に出さないための目印
   let noticeTimer = null;
+  let reaching = false;     // showReach の後、最後の1本だけ滑らせる
+  let holdCount = false;    // reset と同じ処理内の showHud ではカウントダウンを出し直さない
+  let demoTimers = [];      // ?debug の通し再生
 
   // 知らない state は通常として扱う（旧 getHud の 'bonus' / 'st' も読み替える）
   function playStateOf(hud) {
@@ -121,7 +124,7 @@ Killslot.createView = function createView() {
   }
 
   // 状態の出来事は、games と event の組で1回だけ処理する
-  function handleEvent(hud) {
+  function handleEvent(hud, from) {
     if (!hud || hud.mode !== 'play' || !hud.event) {
       handledEvent = null;
       return;
@@ -129,7 +132,7 @@ Killslot.createView = function createView() {
     const key = `${hud.games}:${hud.event}`;
     if (key === handledEvent) return;
     handledEvent = key;
-    const name = effects.event(hud.event, hud, STATES[playStateOf(hud)][0]);
+    const name = effects.event(hud.event, hud, STATES[playStateOf(hud)][0], from);
     if (name) sound.play(name);
   }
 
@@ -141,6 +144,10 @@ Killslot.createView = function createView() {
     applyMode(hud.mode);
     if (shownMode === 'play') renderHud(hud);
     renderSetting(hud);
+    // ST残り3G以下（覚醒）は「3→2→1」を液晶に出す
+    const counting = shownMode === 'play' && shownPlay === 'kakusei' && hud.stLeft >= 1 && hud.stLeft <= 3;
+    if (!counting) effects.setCountdown(null);
+    else if (!holdCount && effects.setCountdown(hud.stLeft) && syncRetest) sound.play('count');
     if (syncRetest && 'retestBonus' in hud) {
       effects.setRetest(shownMode === 'play' && !!hud.retestBonus);
     }
@@ -192,15 +199,58 @@ Killslot.createView = function createView() {
     updateHud(readHud(), true);
   });
 
+  // ?debug の通し再生（data-demo ボタン）。[ミリ秒, 処理] の順に呼ぶ
+  function clearDemo() {
+    demoTimers.forEach(clearTimeout);
+    demoTimers = [];
+  }
+
+  function demoHud(extra) {
+    return Object.assign({ mode: 'play', medals: 100, games: Date.now(), retestBonus: false, state: 'st',
+      cycleGame: 0, cycle: 1, points: 0, lastPoints: 0, bonusLeft: 0, stLeft: 6, stPhase: 'kyoto', event: null }, extra);
+  }
+
+  function reelDemo(view, last, result) {
+    const steps = [
+      [500, () => view.stopReel(0, '7')],
+      [1100, () => { view.stopReel(1, '7'); view.showReach(); }],
+      [2600, () => view.stopReel(2, last)],
+    ];
+    if (result) steps.push([4100, () => view.showResult(result)]);
+    return steps;
+  }
+
+  const DEMOS = {
+    slide: (view) => reelDemo(view, '7'),
+    pass: (view) => reelDemo(view, '7', '777'),
+    fail: (view) => reelDemo(view, 'BAR', '77BAR'),
+    stBonus: (view) => [
+      [0, () => view.showHud(demoHud())],
+      [700, () => view.showHud(demoHud({ stLeft: 15, event: 'stBonus' }))],
+    ],
+    countdown: (view) => [3, 2, 1].map((n, i) =>
+      [i * 1200, () => view.showHud(demoHud({ stLeft: n, stPhase: 'kakusei' }))]),
+  };
+
+  function runDemo(view, name) {
+    view.reset();
+    holdCount = false;
+    if (['slide', 'pass', 'fail'].includes(name)) view.startSpin();
+    demoTimers = DEMOS[name](view).map(([ms, fn]) => setTimeout(fn, ms));
+  }
+
   const view = {
     // 任意の受け口：game がモード切替時と結果確定時に呼ぶ
     showHud(hud) {
+      const from = parseInt($('hud-left').textContent, 10); // 更新前の残りゲーム数
       updateHud(hud, true);
-      handleEvent(hud);
+      handleEvent(hud, from);
     },
 
     // 3 本とも回転を始める（回転音も鳴らす）
     startSpin() {
+      reaching = false;
+      holdCount = false;
       effects.clear();
       if (carryRetest) effects.setRetest(true);
       carryRetest = false;
@@ -213,12 +263,14 @@ Killslot.createView = function createView() {
 
     // index 番目（0〜2）のリールを symbol で止める
     stopReel(index, symbol) {
-      reels.stop(index, symbol);
-      sound.play('stop');
+      const slid = reels.stop(index, symbol, reaching);
+      reaching = false;
+      sound.play(slid ? 'slide' : 'stop');
     },
 
     // 2 つ目まで 7 が揃ったらリーチ演出
     showReach() {
+      reaching = true;
       effects.reach();
       sound.play('reach');
     },
@@ -230,6 +282,10 @@ Killslot.createView = function createView() {
 
     // 待機画面に戻す
     reset() {
+      clearDemo();
+      reaching = false;
+      holdCount = true;
+      queueMicrotask(() => { holdCount = false; });
       sound.stopAll();
       handledEvent = null;
       carryRetest = effects.isRetest();
@@ -241,6 +297,9 @@ Killslot.createView = function createView() {
     },
   };
 
+  document.querySelectorAll('#debug [data-demo]').forEach((b) => {
+    b.addEventListener('click', () => runDemo(view, b.dataset.demo));
+  });
   if (debugMode) buildDebugButtons(view);
   return view;
 
