@@ -252,7 +252,7 @@ body::after {
 }
 
 /* 止まった瞬間の衝撃（帯が着地するタイミングに合わせる） */
-.reel.is-stopped { animation: reel-hit 0.22s ease-out 0.34s; }
+.reel.is-stopped { animation: reel-hit 0.22s ease-out 0.29s; }
 
 /* ---------- メッセージ（結果・リーチ） ---------- */
 

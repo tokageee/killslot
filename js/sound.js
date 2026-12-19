@@ -5,7 +5,7 @@ window.Killslot = window.Killslot || {};
 
 Killslot.sound = (function () {
   const VOLUME = 0.45;        // 全体の音量
-  const LANDING_S = 0.37;     // リールが着地するまで（reel.js の停止アニメーションに合わせる）
+  const LANDING_S = 0.29;     // 絵柄が中央を通過するまで（reel.js の停止アニメーション。行き過ぎの頂点は約0.37秒だが、体感の着地は中央通過の約0.29秒）
   const CARD_S = 0.45;        // 成績通知書が出るまで（effects.js の CARD_DELAY_MS）
   const STAMP_S = CARD_S + 0.65; // スタンプが押されるまで（style.css の stamp-in）
 
