@@ -144,14 +144,17 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       }
     },
 
-    // 強制リセット：どの状態からでも待機画面に戻す（デモモードも解除）。メダル・ゲーム数・ART は消さない
+    // 強制リセット：どの状態からでも待機画面に戻す（デモモードと再試験チャンスの権利も解除）。
+    // メダル・ゲーム数・ART・天井カウンタは消さない
     reset() {
       clearTimers();
       draw = null;
       stopped = [false, false, false];
       forced = null;
+      retestBonus = false;
       state = 'idle';
       view.reset();
+      showHud();
     },
 
     // デモモード：次の1回の抽選だけ固定する（両モード共通）。使う前に同じ結果をもう一度指定すると解除
