@@ -8,20 +8,39 @@
 </head>
 <body>
   <main id="machine">
-    <!-- 飾り（装飾ライト）。CSSだけで点滅する -->
-    <div class="lights lights-top" aria-hidden="true"></div>
-    <div class="lights lights-bottom" aria-hidden="true"></div>
+    <!-- 左右のLED柱（状態色に連動） -->
+    <div class="pillar pillar-left" aria-hidden="true"></div>
+    <div class="pillar pillar-right" aria-hidden="true"></div>
 
-    <h1 class="title">単位スロット</h1>
+    <!-- 1. マーキー -->
+    <header class="marquee">
+      <div class="lights lights-top" aria-hidden="true"></div>
+      <h1 class="title">単位スロット</h1>
+      <p class="subtitle">運命の期末試験</p>
+      <div class="lights lights-bottom" aria-hidden="true"></div>
+    </header>
 
-    <!-- B: reel.js がここにリールを描く -->
-    <section id="reels" aria-label="リール">
-      <div class="reel" data-index="0"><span class="symbol">7</span></div>
-      <div class="reel" data-index="1"><span class="symbol">7</span></div>
-      <div class="reel" data-index="2"><span class="symbol">?</span></div>
-    </section>
+    <!-- 2. 中央パネル（炎と光の中にリール） -->
+    <div class="stage">
+      <!-- B: reel.js がここにリールを描く -->
+      <section id="reels" aria-label="リール">
+        <div class="reel" data-index="0"><span class="symbol">7</span></div>
+        <div class="reel" data-index="1"><span class="symbol">7</span></div>
+        <div class="reel" data-index="2"><span class="symbol">?</span></div>
+      </section>
+    </div>
 
-    <!-- B: effects.js がリーチ演出と結果を出す -->
+    <!-- 3. 操作デッキ（見た目だけ。点灯とレバーは CSS の :has() で連動） -->
+    <div class="deck" aria-hidden="true">
+      <div class="stop-buttons">
+        <span class="stop-btn">1</span>
+        <span class="stop-btn">2</span>
+        <span class="stop-btn">3</span>
+      </div>
+      <div class="lever"><span class="lever-stick"></span></div>
+    </div>
+
+    <!-- 4. 下部液晶。B: effects.js がリーチ演出と結果を出す -->
     <section id="message" aria-live="polite">スペースキーでレバーを引く</section>
 
     <p class="help">スペース：レバー ／ 1・2・3：リールを止める</p>
