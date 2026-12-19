@@ -18,26 +18,39 @@ Killslot.createView = function createView() {
 
   /* ---------- モード表示と遊戯HUD ---------- */
 
-  const SUBTITLES = {
-    oneshot: '運命の期末試験',
-    normal: '遊戯：周期を回せ',
-    bonus: '追試ボーナス：単位ポイントを貯めろ',
-    kyoto: '単位ST：共闘',
-    kakusei: '単位ST：覚醒',
+  // 状態ごとの表示名とサブタイトル。body には play-<キー> を付けて色を変える
+  // （単位ST は stPhase で 'st'＝共闘 と 'kakusei'＝覚醒 に分ける）
+  const STATES = {
+    normal:          ['通常', '遊戯：周期を回せ'],
+    czReport:        ['レポート補講', '補講チャンス：提出して取り返せ'],
+    czPractice:      ['実習補講', '補講チャンス：手を動かせ'],
+    czProfessor:     ['教授面談', '補講チャンス：教授を説得しろ'],
+    bonusRetest:     ['追試ボーナス', '追試ボーナス：単位ポイントを貯めろ'],
+    bonusEpisode:    ['単位取得エピソードボーナス', 'エピソード：単位を掴んだ日'],
+    st:              ['単位ST・共闘', '単位ST：共闘'],
+    kakusei:         ['単位ST・覚醒', '単位ST：覚醒'],
+    stAttack:        ['払い出し決定パート', '払い出し決定：引き当てろ'],
+    memory:          ['校舎回想', '校舎回想：思い出を辿れ'],
+    flame:           ['再履修の焔', '再履修の焔：燃え尽きるな'],
+    stHonor:         ['優等生ST', '優等生ST：首席への道'],
+    stSpecial:       ['特待生ST', '特待生ST：学費免除の戦い'],
+    stUra:           ['裏・特待生ST', '裏・特待生ST：誰も知らない講義'],
+    bonusGraduation: ['卒業エピソードボーナス', 'エピソード：卒業の日'],
   };
-  const STATE_NAMES = { normal: '通常', bonus: '追試ボーナス', kyoto: '単位ST・共闘', kakusei: '単位ST・覚醒' };
-  const THEMES = ['normal', 'bonus', 'kyoto', 'kakusei'];
+  const SUBTITLE_ONESHOT = '運命の期末試験';
+  const debugMode = new URLSearchParams(location.search).has('debug');
   const $ = (id) => document.getElementById(id);
   let shownMode = 'oneshot';
-  let shownPlay = 'normal'; // 'normal' | 'bonus' | 'kyoto' | 'kakusei'
+  let shownPlay = 'normal'; // STATES のキー
+  let lastMedals = null;    // メダル増減の表示用
   let handledEvent = null;  // 同じ出来事で通知書を二重に出さないための目印
   let noticeTimer = null;
 
-  // 新しい項目が無い hud は通常として扱う
+  // 知らない state は通常として扱う（旧 getHud の 'bonus' / 'st' も読み替える）
   function playStateOf(hud) {
-    if (hud.state === 'bonus') return 'bonus';
-    if (hud.state === 'st') return hud.stPhase === 'kakusei' ? 'kakusei' : 'kyoto';
-    return 'normal';
+    const state = hud.state === 'bonus' ? 'bonusRetest' : hud.state;
+    if (state === 'st') return hud.stPhase === 'kakusei' ? 'kakusei' : 'st';
+    return Object.prototype.hasOwnProperty.call(STATES, state) ? state : 'normal';
   }
 
   function applyMode(mode) {
@@ -47,26 +60,64 @@ Killslot.createView = function createView() {
       b.setAttribute('aria-pressed', String(b.dataset.mode === shownMode));
     });
     const key = shownMode === 'play' ? shownPlay : 'oneshot';
-    THEMES.forEach((t) => document.body.classList.toggle(`play-${t}`, key === t));
-    document.querySelector('.subtitle').textContent = SUBTITLES[key];
+    Object.keys(STATES).forEach((t) => document.body.classList.toggle(`play-${t}`, key === t));
+    document.querySelector('.subtitle').textContent = key === 'oneshot' ? SUBTITLE_ONESHOT : STATES[key][1];
     $('hud').hidden = shownMode !== 'play';
   }
 
-  // 値が無い項目は「―」（undefined は出さない）。level は隠し項目なので出さない
+  // 残りゲーム数に使う項目（状態ごと）。通常は「―」
+  function leftOf(hud) {
+    if (/^cz/.test(shownPlay)) return hud.czLeft;
+    if (/^bonus/.test(shownPlay)) return hud.bonusLeft;
+    if (shownPlay === 'memory') return hud.memoryLeft;
+    if (shownPlay === 'flame') return hud.flameLeft;
+    if (shownPlay === 'normal') return null;
+    return hud.stLeft;
+  }
+
+  // 値が無い項目は「―」（undefined は出さない）
   function renderHud(hud) {
-    const num = (v, unit = '') => (Number.isFinite(v) ? `${v}${unit}` : '―');
-    const cycleGames = Killslot.config?.play?.normal?.cycleGames || 15;
-    const inCycle = shownPlay === 'normal' && Number.isFinite(hud.cycle) && Number.isFinite(hud.cycleGame);
-    const isSt = shownPlay === 'kyoto' || shownPlay === 'kakusei';
-    let left = '―';
-    if (shownPlay === 'bonus') left = num(hud.bonusLeft, 'G');
-    if (isSt) left = num(hud.stLeft, 'G');
-    $('hud-state').textContent = STATE_NAMES[shownPlay];
-    $('hud-medals').textContent = num(hud.medals);
-    $('hud-games').textContent = num(hud.games);
-    $('hud-cycle').textContent = inCycle ? `${hud.cycle}周期目 ${hud.cycleGame}/${cycleGames}G` : '―';
-    $('hud-points').textContent = shownPlay === 'bonus' ? num(hud.points, 'pt') : '―';
-    $('hud-left').textContent = left;
+    const has = Number.isFinite;
+    const num = (v, unit = '') => (has(v) ? `${v}${unit}` : '―');
+    const set = (id, text) => { $(id).textContent = text; };
+    const cycleGames = Killslot.config?.play?.normal?.cycleGames;
+
+    set('hud-state', STATES[shownPlay][0]);
+    $('hud-state').classList.toggle('is-long', STATES[shownPlay][0].length > 9);
+    set('hud-left', num(leftOf(hud), 'G') + (/^cz/.test(shownPlay) && has(hud.czLife) ? `・ライフ${hud.czLife}` : ''));
+    // 旧 getHud は周期ポイントが無いので、周期内のゲーム数を添える
+    const oldCycle = !has(hud.cyclePoint) && shownPlay === 'normal' && has(hud.cycleGame) && has(cycleGames);
+    set('hud-cycle', has(hud.cycle) ? `${hud.cycle}周期目${oldCycle ? ` ${hud.cycleGame}/${cycleGames}G` : ''}` : '―');
+    set('hud-points', has(hud.cyclePoint) ? `${hud.cyclePoint}${has(hud.cyclePointMax) ? `/${hud.cyclePointMax}` : ''}pt` : '―');
+    set('hud-since', num(hud.gamesSinceSt, 'G'));
+    const bonusPoint = has(hud.bonusPoint) ? hud.bonusPoint : (shownPlay === 'bonusRetest' ? hud.points : null);
+    set('hud-bonus', num(bonusPoint, 'pt'));
+    set('hud-episode', has(hud.episodePaid) ? `${hud.episodePaid}${has(hud.episodePaidMax) ? `/${hud.episodePaidMax}` : ''}枚` : '―');
+    set('hud-total', num(hud.totalPaid, '枚'));
+    set('hud-memory', has(hud.memoryPoint)
+      ? `${hud.memoryPoint}pt${has(hud.memoryEpisode) ? `・段階${hud.memoryEpisode}` : ''}` : '―');
+    set('hud-medals', num(hud.medals));
+    set('hud-games', num(hud.games));
+    showDelta(hud.medals);
+  }
+
+  // メダルの増減をメダル欄に添える（小役・MISS はこれと短い音だけ）
+  function showDelta(medals) {
+    if (!Number.isFinite(medals)) return;
+    const diff = lastMedals === null ? 0 : medals - lastMedals;
+    lastMedals = medals;
+    if (!diff) return;
+    const el = $('hud-delta');
+    el.textContent = diff > 0 ? `+${diff}` : String(diff);
+    el.className = diff > 0 ? 'is-up' : 'is-down';
+  }
+
+  // 設定は ?debug のときだけ出す（通常画面には値も書き込まない）
+  function renderSetting(hud) {
+    const el = $('hud-setting');
+    const show = debugMode && shownMode === 'play' && Number.isFinite(hud.debugSetting);
+    el.hidden = !show;
+    el.textContent = show ? `設定${hud.debugSetting}` : '';
   }
 
   // 状態の出来事は、games と event の組で1回だけ処理する
@@ -78,7 +129,7 @@ Killslot.createView = function createView() {
     const key = `${hud.games}:${hud.event}`;
     if (key === handledEvent) return;
     handledEvent = key;
-    const name = effects.event(hud.event, hud);
+    const name = effects.event(hud.event, hud, STATES[playStateOf(hud)][0]);
     if (name) sound.play(name);
   }
 
@@ -89,6 +140,7 @@ Killslot.createView = function createView() {
     shownPlay = playStateOf(hud);
     applyMode(hud.mode);
     if (shownMode === 'play') renderHud(hud);
+    renderSetting(hud);
     if (syncRetest && 'retestBonus' in hud) {
       effects.setRetest(shownMode === 'play' && !!hud.retestBonus);
     }
@@ -140,7 +192,7 @@ Killslot.createView = function createView() {
     updateHud(readHud(), true);
   });
 
-  return {
+  const view = {
     // 任意の受け口：game がモード切替時と結果確定時に呼ぶ
     showHud(hud) {
       updateHud(hud, true);
@@ -153,6 +205,7 @@ Killslot.createView = function createView() {
       if (carryRetest) effects.setRetest(true);
       carryRetest = false;
       $('modebar').classList.remove('is-choosing');
+      $('hud-delta').textContent = '';
       updateHud(readHud(), false); // メダル消費とゲーム数をすぐ反映する
       reels.startAll();
       sound.play('spin');
@@ -183,7 +236,48 @@ Killslot.createView = function createView() {
       queueMicrotask(() => { carryRetest = false; }); // 同じ処理内の startSpin() だけが引き継げる
       effects.setRetest(false);
       effects.clear();
+      $('hud-delta').textContent = '';
       reels.resetAll();
     },
   };
+
+  if (debugMode) buildDebugButtons(view);
+  return view;
+
+  // ?debug：全状態と全 event の showHud ボタンを並べる
+  function buildDebugButtons(target) {
+    let games = 1000; // 押すたびに増やして、同じ event でもカードを出し直せるようにする
+    const sample = {
+      mode: 'play', medals: 100, retestBonus: false, refills: 0, debugSetting: 6, state: 'normal',
+      cycle: 2, cycleGame: 7, cyclePoint: 240, cyclePointMax: 600, gamesSinceSt: 321, ceilingGames: 996,
+      ceilingCycles: 6, czLeft: 5, czLife: 2, bonusLeft: 14, bonusPoint: 450, episodePaid: 90,
+      episodePaidMax: 150, stLeft: 18, stPhase: 'kyoto', stTier: null, totalPaid: 1234, memoryLeft: 52,
+      memoryPoint: 60, memoryEpisode: 2, flameLeft: 3, event: null,
+    };
+    const stateOf = (key) => (key === 'kakusei' ? { state: 'st', stPhase: 'kakusei', stLeft: 3 } : { state: key });
+    const eventState = {
+      czStart: 'czReport', czSuccess: 'czPractice', czFail: 'czProfessor', bonusStart: 'bonusRetest',
+      bonusEnd: 'normal', stStart: 'st', stBonus: 'st', stEnd: 'normal', memoryStart: 'memory',
+      memoryEpisode: 'memory', flameStart: 'flame', freeze: 'flame', upperStStart: 'stUra',
+      graduationStart: 'bonusGraduation', cycleMiss: 'normal',
+    };
+    const panel = document.getElementById('debug');
+    const before = panel.querySelector('[data-call="reset"]');
+    const add = (label, hud) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('click', () => {
+        games += 1;
+        target.showHud(Object.assign({}, hud, { games }));
+      });
+      panel.insertBefore(b, before);
+    };
+    Object.keys(STATES).forEach((key) => add(`HUD ${STATES[key][0]}`, Object.assign({}, sample, stateOf(key))));
+    add('HUD 一発勝負', Object.assign({}, sample, { mode: 'oneshot' }));
+    add('HUD 旧形式', { mode: 'play', medals: 100, state: 'normal', cycle: 2, cycleGame: 7, event: null });
+    Object.keys(eventState).forEach((name) => {
+      add(`event ${name}`, Object.assign({}, sample, stateOf(eventState[name]), { event: name }));
+    });
+  }
 };

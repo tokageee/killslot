@@ -263,6 +263,45 @@ Killslot.sound = (function () {
     },
   };
 
+  // 状態ごとの短い旋律（音の並びはこのゲーム用）。[周波数, 開始秒, 長さ]
+  function melody(at, notes, type, vol) {
+    notes.forEach(([freq, d, dur]) => tone('result', at + d, { freq, dur, vol, type, attack: 0.01 }));
+  }
+
+  Object.assign(SOUNDS, {
+    czStart(now) { stopForResult(); melody(now + CARD_S, [[440, 0, 0.1], [440, 0.14, 0.1], [587, 0.28, 0.3]], 'square', 0.18); stamp(now + STAMP_S, 0.4); },
+    czWin(now) { stopForResult(); melody(now + CARD_S, [[587, 0, 0.09], [740, 0.09, 0.09], [880, 0.18, 0.09], [1175, 0.27, 0.5]], 'square', 0.18); stamp(now + STAMP_S, 0.5); },
+    czLose(now) { stopForResult(); melody(now + CARD_S, [[349, 0, 0.2], [311, 0.22, 0.2], [262, 0.44, 0.45]], 'triangle', 0.24); stamp(now + STAMP_S, 0.3); },
+    stStart(now) { stopForResult(); melody(now + CARD_S, [[392, 0, 0.12], [587, 0.12, 0.12], [784, 0.24, 0.12], [988, 0.36, 0.12], [1175, 0.48, 0.55]], 'sawtooth', 0.13); stamp(now + STAMP_S, 0.6); },
+    memory(now) { stopForResult(); melody(now + CARD_S, [[659, 0, 0.45], [831, 0.22, 0.45], [988, 0.44, 0.45], [831, 0.66, 0.7]], 'sine', 0.24); stamp(now + STAMP_S, 0.25); },
+    memoryStep(now) { stopForResult(); melody(now, [[988, 0, 0.18], [1319, 0.12, 0.4]], 'sine', 0.24); },
+    flame(now) {
+      stopForResult();
+      noise('result', now + CARD_S, { dur: 0.7, vol: 0.35, freq: 500, filter: 'lowpass' });
+      melody(now + CARD_S, [[147, 0, 0.5], [175, 0.2, 0.5], [220, 0.4, 0.7]], 'sawtooth', 0.2);
+      stamp(now + STAMP_S, 0.7);
+    },
+    upper(now) {
+      stopForResult();
+      melody(now + CARD_S, [[523, 0, 0.1], [659, 0.08, 0.1], [784, 0.16, 0.1], [1047, 0.24, 0.1], [1319, 0.32, 0.1], [1568, 0.4, 0.8]], 'square', 0.16);
+      melody(now + CARD_S, [[262, 0.4, 0.8], [392, 0.4, 0.8]], 'triangle', 0.2);
+      stamp(now + STAMP_S, 0.8);
+    },
+    graduation(now) {
+      stopForResult();
+      melody(now + CARD_S, [[523, 0, 0.3], [659, 0.28, 0.3], [784, 0.56, 0.3], [698, 0.84, 0.3], [784, 1.12, 0.3], [1047, 1.4, 1.1]], 'triangle', 0.26);
+      melody(now + CARD_S, [[262, 0, 0.8], [349, 0.84, 0.5], [262, 1.4, 1.1]], 'sine', 0.22);
+      stamp(now + STAMP_S, 0.5);
+    },
+    // 止まる音：低い一撃のあと静かになる
+    freeze(now) {
+      stopForResult();
+      tone('result', now, { freq: 90, to: 24, dur: 1.2, vol: 0.9 });
+      noise('result', now, { dur: 0.25, vol: 0.4, freq: 250, filter: 'lowpass' });
+      tone('result', now + 1.4, { freq: 1760, dur: 0.5, vol: 0.15 });
+    },
+  });
+
   function stamp(at, vol) {
     tone('result', at, { freq: 130, to: 38, dur: 0.35, vol });
     noise('result', at, { dur: 0.12, vol: vol * 0.6, freq: 900, filter: 'lowpass' });
