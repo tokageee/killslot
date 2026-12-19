@@ -81,6 +81,15 @@ Killslot.effects = (function () {
     },
   };
 
+  // 告知の前に挟む前兆（秒ではなく ms）。teacher: 先生のドアップまで出すか
+  const OMEN_MS = 1100;
+  const OMENS = {
+    czStart: { teacher: false },
+    bonusStart: { teacher: true },
+    upperStStart: { teacher: true },
+    graduationStart: { teacher: true },
+  };
+  const PETALS = 28;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let timer = null;
   let current = null; // 表示待ち・表示中の結果（状態の出来事と重なったときに使う）
@@ -159,7 +168,7 @@ Killslot.effects = (function () {
     stopCountUp();
     if (slam) slam.cancel();
     slam = null;
-    document.querySelectorAll('.report, .fx, .freeze').forEach((el) => el.remove());
+    document.querySelectorAll('.report, .fx, .freeze, .omen').forEach((el) => el.remove());
   }
 
   function make(tag, className, text) {
@@ -226,6 +235,58 @@ Killslot.effects = (function () {
     card.classList.add('is-transition', data.tone);
     if (verdict.length > 9) card.classList.add('is-long');
     return card;
+  }
+
+  // 告知の前兆：画面を覆って色を変え、必要なら先生（このゲーム用の図形）が迫る
+  function showOmen(teacher) {
+    const el = make('div', `omen${teacher ? ' is-teacher' : ''}`);
+    el.setAttribute('aria-hidden', 'true');
+    if (teacher) {
+      const face = make('div', 'teacher');
+      ['cap', 'glass left', 'glass right', 'mouth'].forEach((c) => face.appendChild(make('i', c)));
+      el.appendChild(face);
+    }
+    el.appendChild(make('p', 'omen-mark', teacher ? '……君、ちょっと。' : '……？'));
+    document.body.appendChild(el);
+  }
+
+  // 焔中の期待度。info が無ければ消す
+  function setFlame(info) {
+    const el = document.getElementById('flame-info');
+    const on = !!info && Number.isFinite(info.chanceRate) && Number.isFinite(info.freezeRate);
+    el.hidden = !on;
+    document.body.classList.toggle('is-flame', on);
+    document.body.classList.toggle('is-flame-final', on && !!info.finalGame);
+    if (!on) return el.replaceChildren();
+    const items = [
+      ['チャンス目', `${Math.round(info.chanceRate * 100)}%`],
+      ['フリーズ', `${Math.round(info.freezeRate * 100)}%`],
+    ];
+    if (info.finalGame) items.push(['', '最終G']);
+    else if (Number.isFinite(info.left)) items.push(['残り', `${info.left}G`]);
+    el.replaceChildren(...items.map(([label, value]) => {
+      const item = make('span', 'flame-item', label);
+      item.appendChild(make('b', '', value));
+      return item;
+    }));
+  }
+
+  // 桜の花びら。出ている間は作り直さない
+  function setSakura(on) {
+    const now = document.querySelector('.sakura');
+    if (!on) { if (now) now.remove(); return; }
+    if (now) return;
+    const layer = make('div', 'sakura');
+    layer.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < PETALS; i++) {
+      const petal = make('i', '');
+      petal.style.left = `${Math.random() * 100}%`;
+      petal.style.animationDelay = `${-Math.random() * 7}s`; // 途中から降っている状態で始める
+      petal.style.animationDuration = `${5 + Math.random() * 3}s`;
+      petal.style.setProperty('--drift', `${Math.random() * 20 - 10}vw`);
+      layer.appendChild(petal);
+    }
+    document.body.appendChild(layer);
   }
 
   // 画面全体が暗転して止まる（2秒ほどで自然に消える。操作は止めない）
@@ -303,11 +364,25 @@ Killslot.effects = (function () {
         // 出る前の結果通知書は取り消して、1枚にまとめる
         removeResult();
         setState(null);
-        setMessage(shift.verdict(hud, stateName));
+        const verdict = shift.verdict(hud, stateName);
+        const announce = () => {
+          setMessage(verdict);
+          timer = setTimeout(() => {
+            timer = null;
+            placeCard(transitionCard(shift, hud, stateName));
+          }, CARD_DELAY_MS);
+        };
+        const omen = OMENS[name];
+        if (!omen) {
+          announce();
+          return shift.sound;
+        }
+        setMessage('……？'); // 前兆の間は中身を見せない
+        showOmen(omen.teacher);
         timer = setTimeout(() => {
-          timer = null;
-          placeCard(transitionCard(shift, hud, stateName));
-        }, CARD_DELAY_MS);
+          document.querySelectorAll('.omen').forEach((el) => el.remove());
+          announce();
+        }, OMEN_MS);
         return shift.sound;
       }
       const notice = Object.prototype.hasOwnProperty.call(NOTICES, name) ? NOTICES[name] : null;
@@ -337,6 +412,11 @@ Killslot.effects = (function () {
     },
     setRetest,
     setCountdown,
+    setFlame,
+    setSakura,
+    omenSeconds(name) {
+      return Object.prototype.hasOwnProperty.call(OMENS, name) ? OMEN_MS / 1000 : 0;
+    },
     isRetest() {
       return !document.getElementById('retest').hidden;
     },
