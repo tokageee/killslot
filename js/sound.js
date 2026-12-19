@@ -1,20 +1,253 @@
-// 【担当 B】効果音と BGM。
-// 今は仮実装：何も鳴らさずログだけ出す。assets/sounds/ に音を置いたらここで鳴らす。
+// 【担当 B】効果音。音声ファイルは使わず、Web Audio API でその場で合成する。
+// M キーでミュート切り替え。音が出せない環境でも例外を外に出さない（ゲームは止めない）。
+// JS のタイマーは使わない：繰り返し音はループ再生、遅れて鳴る音は AudioContext の時刻で予約する。
 window.Killslot = window.Killslot || {};
 
 Killslot.sound = (function () {
-  // 名前 → ファイルの対応（ファイル名は 2 人で最初に決める）
-  const FILES = {
-    spin: 'assets/sounds/spin.mp3',
-    stop: 'assets/sounds/stop.mp3',
-    reach: 'assets/sounds/reach.mp3',
-    pass: 'assets/sounds/pass.mp3',
-    fail: 'assets/sounds/fail.mp3',
+  const VOLUME = 0.45;        // 全体の音量
+  const LANDING_S = 0.37;     // リールが着地するまで（reel.js の停止アニメーションに合わせる）
+  const CARD_S = 0.45;        // 成績通知書が出るまで（effects.js の CARD_DELAY_MS）
+  const STAMP_S = CARD_S + 0.65; // スタンプが押されるまで（style.css の stamp-in）
+
+  let ctx = null;
+  let master = null;
+  let noiseBuffer = null;
+  let loops = {};             // 作った繰り返し音のバッファ
+  let muted = false;
+  let stopCount = 0;
+  const groups = new Map();   // 'fx' | 'spin' | 'reach' | 'result' → { out, sources }
+
+  // AudioContext は最初の操作で作る。使えなければ null
+  function context() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!ctx) {
+      if (!AC) return null;
+      ctx = new AC();
+      const comp = ctx.createDynamicsCompressor(); // 急な大音量を抑える
+      comp.threshold.value = -18;
+      comp.knee.value = 12;
+      comp.ratio.value = 10;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.25;
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : VOLUME;
+      master.connect(comp);
+      comp.connect(ctx.destination);
+    }
+    if (ctx.state !== 'running') {
+      // まだ一度も操作されていないなら鳴らさない（後でまとめて鳴るのを防ぐ）
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
+      const p = ctx.resume();
+      if (p) p.catch(() => {});
+    }
+    return ctx;
+  }
+
+  function group(name) {
+    let g = groups.get(name);
+    if (!g) {
+      g = { out: ctx.createGain(), sources: new Set() };
+      g.out.connect(master);
+      groups.set(name, g);
+    }
+    return g;
+  }
+
+  // グループの音を at の時刻で止める（省略時は今すぐ）。予約中の音も鳴らなくなる
+  function stopGroup(name, at) {
+    const g = groups.get(name);
+    if (!g) return;
+    const t = at === undefined ? ctx.currentTime : at;
+    g.out.gain.cancelScheduledValues(ctx.currentTime);
+    g.out.gain.setTargetAtTime(0, t, 0.012);
+    g.sources.forEach((s) => s.stop(t + 0.08));
+    if (at === undefined) groups.delete(name); // 次に鳴らすときは作り直す
+  }
+
+  function launch(name, source, node, at, until) {
+    const g = group(name);
+    node.connect(g.out);
+    g.sources.add(source);
+    source.onended = () => {
+      g.sources.delete(source);
+      node.disconnect();
+    };
+    source.start(at);
+    if (until) source.stop(until);
+  }
+
+  // 音量の形（すばやく立ち上がって消える）
+  function envelope(at, dur, vol, attack) {
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(vol, at + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    return gain;
+  }
+
+  function tone(name, at, { freq, to, dur, vol, type = 'sine', attack = 0.006 }) {
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, at);
+    if (to) osc.frequency.exponentialRampToValueAtTime(to, at + dur);
+    const gain = envelope(at, dur, vol, attack);
+    osc.connect(gain);
+    launch(name, osc, gain, at, at + dur + 0.02);
+  }
+
+  function noise(name, at, { dur, vol, freq, filter = 'bandpass', q = 1 }) {
+    if (!noiseBuffer) {
+      noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const f = ctx.createBiquadFilter();
+    f.type = filter;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const gain = envelope(at, dur, vol, 0.002);
+    src.connect(f);
+    f.connect(gain);
+    launch(name, src, gain, at, at + dur + 0.02);
+  }
+
+  // seconds 秒の繰り返し音を、時刻 t の波形を返す関数から作って鳴らす
+  function loop(name, at, seconds, wave) {
+    if (!loops[name]) {
+      const buf = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = wave(i / ctx.sampleRate);
+      loops[name] = buf;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = loops[name];
+    src.loop = true;
+    const gain = ctx.createGain();
+    src.connect(gain);
+    launch(name, src, gain, at);
+  }
+
+  // start 秒に始まる減衰サイン波（ループ波形の部品）
+  function pulse(t, start, freq, decay, vol) {
+    const x = t - start;
+    if (x < 0) return 0;
+    return Math.sin(2 * Math.PI * freq * x) * Math.exp(-x / decay) * Math.min(1, x / 0.003) * vol;
+  }
+
+  const SOUNDS = {
+    // レバー「ガチャッ」＋回っている間の刻み音
+    spin(now) {
+      stopAll();
+      stopCount = 0;
+      noise('fx', now, { dur: 0.07, vol: 0.5, freq: 1800 });
+      noise('fx', now + 0.09, { dur: 0.1, vol: 0.6, freq: 700 });
+      tone('fx', now + 0.09, { freq: 160, to: 70, dur: 0.14, vol: 0.5, type: 'triangle' });
+      loop('spin', now + 0.18, 0.08, (t) =>
+        pulse(t, 0, 1250, 0.006, 0.13) + pulse(t, 0.04, 210, 0.012, 0.09));
+    },
+
+    // ボタンのクリック＋着地の「ドン」。止まるほど高く強く
+    stop(now) {
+      stopCount = Math.min(stopCount + 1, 3);
+      const n = stopCount;
+      const land = now + LANDING_S;
+      noise('fx', now, { dur: 0.03, vol: 0.35, freq: 3200, q: 2 });
+      tone('fx', land, { freq: 110 + n * 30, to: 45 + n * 8, dur: 0.22, vol: 0.45 + n * 0.12 });
+      noise('fx', land, { dur: 0.09, vol: 0.18 + n * 0.05, freq: 320 + n * 120, filter: 'lowpass' });
+      if (n === 3 && groups.has('spin')) stopGroup('spin', land);
+    },
+
+    // 心臓の鼓動＋控えめな警告音
+    reach(now) {
+      stopGroup('reach');
+      loop('reach', now, 0.72, (t) =>
+        pulse(t, 0, 72, 0.07, 0.5) + pulse(t, 0.17, 62, 0.07, 0.35) +
+        pulse(t, 0.36, 880, 0.05, 0.09) + pulse(t, 0.54, 1175, 0.05, 0.09));
+    },
+
+    // ファンファーレ＋キラキラ
+    pass(now) {
+      stopForResult();
+      const at = now + CARD_S;
+      [[523, 0], [659, 0.11], [784, 0.22], [1047, 0.34]].forEach(([freq, d], i) => {
+        const dur = i === 3 ? 0.8 : 0.16;
+        tone('result', at + d, { freq, dur, vol: 0.22, type: 'square', attack: 0.01 });
+        tone('result', at + d, { freq: freq / 2, dur, vol: 0.25, type: 'triangle' });
+      });
+      tone('result', at + 0.34, { freq: 1319, dur: 0.8, vol: 0.14, type: 'triangle' });
+      for (let i = 0; i < 14; i++) {
+        tone('result', at + 0.45 + i * 0.075, {
+          freq: [2093, 2637, 3136, 3520, 4186][(i * 3) % 5], dur: 0.16, vol: 0.09,
+        });
+      }
+      stamp(now + STAMP_S, 0.45);
+    },
+
+    // 下降するブザー＋重いスタンプ
+    fail(now) {
+      stopForResult();
+      const at = now + CARD_S;
+      [[233, 0, 0.24], [196, 0.26, 0.24], [155, 0.52, 0.8]].forEach(([freq, d, dur]) => {
+        const to = dur > 0.5 ? freq * 0.6 : freq * 0.96;
+        tone('result', at + d, { freq, to, dur, vol: 0.2, type: 'sawtooth', attack: 0.02 });
+        tone('result', at + d, { freq: freq / 2, to: to / 2, dur, vol: 0.28, type: 'square', attack: 0.02 });
+      });
+      stamp(now + STAMP_S, 0.85);
+    },
   };
+
+  function stamp(at, vol) {
+    tone('result', at, { freq: 130, to: 38, dur: 0.35, vol });
+    noise('result', at, { dur: 0.12, vol: vol * 0.6, freq: 900, filter: 'lowpass' });
+  }
+
+  // 結果音の前に、繰り返し音と前の結果音を止める（着地の「ドン」は残す）
+  function stopForResult() {
+    ['spin', 'reach', 'result'].forEach((name) => stopGroup(name));
+  }
+
+  function stopAll() {
+    Array.from(groups.keys()).forEach((name) => stopGroup(name));
+  }
+
+  function setMuted(value) {
+    muted = value;
+    const badge = document.getElementById('mute');
+    if (badge) badge.hidden = !muted;
+    if (master) master.gain.setValueAtTime(muted ? 0 : VOLUME, ctx.currentTime);
+  }
+
+  // 音の失敗でゲームを止めない
+  function safely(fn) {
+    try {
+      fn();
+    } catch (e) {
+      console.debug('[sound]', e);
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    safely(() => {
+      context(); // 最初の操作で AudioContext を用意する
+      if (e.key === 'm' || e.key === 'M') setMuted(!muted);
+    });
+  });
+  window.addEventListener('pointerdown', () => safely(context));
 
   return {
     play(name) {
-      console.debug('[sound]', name, FILES[name]);
+      safely(() => {
+        if (SOUNDS[name] && context()) SOUNDS[name](ctx.currentTime);
+      });
+    },
+    stopAll() {
+      safely(() => {
+        stopCount = 0;
+        if (ctx) stopAll();
+      });
     },
   };
 })();
