@@ -233,7 +233,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       }
     }
     if (phase === 'normal' && gamesSinceSt >= ceilingGamesLimit()) {
-      startHit({ stCertain: true }); // 天井
+      startHit({ stCertain: pc.ceiling.stCertain !== false }); // 天井（ST濃厚にするかは config.play.ceiling.stCertain）
     }
   }
 
