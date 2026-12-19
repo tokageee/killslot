@@ -3,7 +3,7 @@
 window.Killslot = window.Killslot || {};
 
 Killslot.effects = (function () {
-  const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail'];
+  const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail', 'is-book', 'is-attend', 'is-retest'];
   const CARD_DELAY_MS = 450; // 3 本目の着地を見せてから通知書を出す（ゲームの進行は待たせない）
   const CONFETTI_COUNT = 90;
   const CONFETTI_COLORS = ['#ffd24a', '#fff1a8', '#f4c430', '#ff4b3e', '#ffffff'];
@@ -26,6 +26,37 @@ Killslot.effects = (function () {
       judge: '不合格',
       stamp: '落単',
       comment: 'BARは出席に数えません。来年またお会いしましょう。',
+    },
+    // ここから小役（small: 通知書も演出も控えめ）
+    BOOK3: {
+      small: true,
+      state: 'is-book',
+      message: '教科書ゲット！',
+      verdict: '教科書ゲット',
+      grade: '加点',
+      judge: '小役',
+      stamp: '本',
+      comment: '教科書を入手。まずは開くところから。',
+    },
+    ATTEND3: {
+      small: true,
+      state: 'is-attend',
+      message: '出席点アップ！',
+      verdict: '出席点アップ',
+      grade: '加点',
+      judge: '小役',
+      stamp: '出',
+      comment: '出席点が増えました。来るだけでえらい。',
+    },
+    RETEST3: {
+      small: true,
+      state: 'is-retest',
+      message: '再試験チャンス！ 次の1回に期待',
+      verdict: '再試験チャンス',
+      grade: '保留',
+      judge: '再試験',
+      stamp: '再',
+      comment: 'まだ終わっていません。次の1回に期待。',
     },
   };
 
@@ -54,8 +85,13 @@ Killslot.effects = (function () {
     return el;
   }
 
+  // 「再試験チャンス中」の札。表示を切り替えるだけなので二重にならない
+  function setRetest(on) {
+    document.getElementById('retest').hidden = !on;
+  }
+
   function buildCard(data) {
-    const card = make('article', 'report');
+    const card = make('article', data.small ? 'report is-small' : 'report');
     card.appendChild(make('p', 'report-head', '成績通知書'));
     card.appendChild(make('p', 'report-verdict', data.verdict));
 
@@ -79,9 +115,10 @@ Killslot.effects = (function () {
     return card;
   }
 
-  // 画面全体の飾り：合格は光と紙吹雪、落単は暗幕
+  // 画面全体の飾り：合格は光と紙吹雪、落単は暗幕、小役は一瞬の光だけ
   function buildFx(data) {
-    const fx = make('div', `fx ${data.state === 'is-pass' ? 'fx-pass' : 'fx-fail'}`);
+    const kind = data.small ? 'fx-small' : data.state === 'is-pass' ? 'fx-pass' : 'fx-fail';
+    const fx = make('div', `fx ${kind}`);
     fx.setAttribute('aria-hidden', 'true');
     if (data.state !== 'is-pass' || reducedMotion.matches) return fx;
 
@@ -108,6 +145,7 @@ Killslot.effects = (function () {
       const data = RESULTS[result] || RESULTS['77BAR'];
       removeResult();
       setState(data.state);
+      setRetest(result === 'RETEST3');
       setMessage(data.message);
       timer = setTimeout(() => {
         timer = null;
@@ -120,6 +158,10 @@ Killslot.effects = (function () {
       removeResult();
       setState(null);
       setMessage('スペースキーでレバーを引く');
+    },
+    setRetest,
+    isRetest() {
+      return !document.getElementById('retest').hidden;
     },
   };
 })();

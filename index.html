@@ -20,6 +20,9 @@
       <div class="lights lights-bottom" aria-hidden="true"></div>
     </header>
 
+    <!-- 再試験チャンス中の札（effects.js が出し入れする） -->
+    <p id="retest" class="retest-badge" role="status" hidden>再試験チャンス中</p>
+
     <!-- 2. 中央パネル（炎と光の中にリール） -->
     <div class="stage">
       <!-- B: reel.js がここにリールを描く -->
@@ -57,9 +60,21 @@
     <button data-call="stopReel" data-args='[1,"7"]'>stopReel(1,'7')</button>
     <button data-call="stopReel" data-args='[2,"7"]'>stopReel(2,'7')</button>
     <button data-call="stopReel" data-args='[2,"BAR"]'>stopReel(2,'BAR')</button>
+    <button data-call="stopReel" data-args='[0,"BOOK"]'>stopReel(0,'BOOK')</button>
+    <button data-call="stopReel" data-args='[0,"ATTEND"]'>stopReel(0,'ATTEND')</button>
+    <button data-call="stopReel" data-args='[0,"RETEST"]'>stopReel(0,'RETEST')</button>
+    <button data-call="stopReel" data-args='[1,"BOOK"]'>stopReel(1,'BOOK')</button>
+    <button data-call="stopReel" data-args='[1,"ATTEND"]'>stopReel(1,'ATTEND')</button>
+    <button data-call="stopReel" data-args='[1,"RETEST"]'>stopReel(1,'RETEST')</button>
+    <button data-call="stopReel" data-args='[2,"BOOK"]'>stopReel(2,'BOOK')</button>
+    <button data-call="stopReel" data-args='[2,"ATTEND"]'>stopReel(2,'ATTEND')</button>
+    <button data-call="stopReel" data-args='[2,"RETEST"]'>stopReel(2,'RETEST')</button>
     <button data-call="showReach">showReach()</button>
     <button data-call="showResult" data-args='["777"]'>showResult('777')</button>
     <button data-call="showResult" data-args='["77BAR"]'>showResult('77BAR')</button>
+    <button data-call="showResult" data-args='["BOOK3"]'>showResult('BOOK3')</button>
+    <button data-call="showResult" data-args='["ATTEND3"]'>showResult('ATTEND3')</button>
+    <button data-call="showResult" data-args='["RETEST3"]'>showResult('RETEST3')</button>
     <button data-call="reset">reset()</button>
   </aside>
 
