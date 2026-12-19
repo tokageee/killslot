@@ -31,7 +31,7 @@ Killslot.config = {
     // 設定差（添字は 設定1〜6）
     settings: {
       cycleCorr: [-5, -2, 0, 4, 7, 10],                 // 周期抽選・CZ突入への加算（%pt）
-      bonusStRate: [0.20, 0.20, 0.20, 0.21, 0.22, 0.23], // 追試ボーナス終了時のST期待度
+      bonusStRate: [0.17, 0.17, 0.17, 0.18, 0.19, 0.20], // 追試ボーナス終了時のST期待度
       uraRate: [0.062, 0.062, 0.066, 0.109, 0.25, 0.332], // 特待生系の振り分けで「裏・特待生」になる確率
     },
     settingKey: 'killslot:setting:v1', // sessionStorage のキー（同じタブのリロード中は設定を維持）
@@ -42,7 +42,7 @@ Killslot.config = {
       pointGain: [[1, 88], [2, 10], [3, 2]],  // RETEST3 で増えるpt（pt, 重み）
       pointMax: [[2, 20], [4, 20], [6, 20], [8, 20], [10, 10], [12, 5], [14, 5]], // 規定pt（pt, 重み）
     },
-    ceiling: { games: 996, cycles: 6, shortGames: 596, shortCycles: 4 }, // 通常時の天井と、ST終了後の短縮
+    ceiling: { games: 996, cycles: 6, shortGames: 596, shortCycles: 4, stCertain: false }, // 通常時の天井と、ST終了後の短縮。stCertain：天井の初当りをST濃厚にするか
 
     // CZ（補講チャンス）：BOOK3 / ATTEND3 を各 threshold 回で突入。両方到達で教授面談
     cz: {
@@ -65,7 +65,7 @@ Killslot.config = {
     bonus: {
       games: 20,
       points: { '777': 100, BOOK3: 100, ATTEND3: 50, RETEST3: 150, MISS: 10, '77BAR': 0 }, // 1Gごとの加算pt
-      bigPt: { rate: 0.004, pt: 10000 }, // 1Gごとに稀に大量加算
+      bigPt: { rate: 0.001, pt: 10000 }, // 1Gごとに稀に大量加算
       minPoint: 10,        // 1Gごとの最低保証pt（どの役でも毎G必ず増える）
       stCertainPt: 10000, // これ以上でST濃厚
       uraCertainPt: 20000, // これ以上で裏・特待生ST濃厚
@@ -80,7 +80,7 @@ Killslot.config = {
 
     // 卒業エピソードボーナス：累計払い出しが threshold 到達後の次回ボーナス
     graduation: {
-      paidThreshold: 2400,
+      paidThreshold: 30000,
       payout: 150,
       games: 10,
       tiers: [['honor', 60], ['special', 40]], // 終了後は優等生ST以上（裏は裏振り分けで別途抽選）
@@ -115,9 +115,9 @@ Killslot.config = {
   // 校正用（#35 ではこの2係数だけを調整する。添字は 設定1〜6）
   calibration: {
     // 周期抽選・CZ成功率に掛ける（天井の100%は変えない）。通常時のボーナス初当りを公開値に合わせた値
-    bonusRateScale: [1.14, 1.205, 1.213, 1.395, 1.48, 1.54],
+    bonusRateScale: [0.801, 0.906, 0.909, 1.161, 1.293, 1.382],
     // すべての払い出し枚数に掛ける（端数は繰り越し）。補給メダルを除いた機械割を公開値に合わせた値
-    payoutScale: [1.147, 1.127, 1.145, 1.09, 0.975, 0.925],
+    payoutScale: [1.56, 1.516, 1.545, 1.472, 1.39, 1.348],
   },
 
   // 待ち時間（ミリ秒）
