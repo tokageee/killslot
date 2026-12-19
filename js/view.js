@@ -75,6 +75,7 @@ Killslot.createView = function createView() {
     if (shownPlay === 'memory') return hud.memoryLeft;
     if (shownPlay === 'flame') return hud.flameLeft;
     if (shownPlay === 'normal') return null;
+    if (shownPlay === 'stAttack') return hud.bonusLeft; // 払い出し決定パートの残り
     return hud.stLeft;
   }
 
@@ -87,18 +88,27 @@ Killslot.createView = function createView() {
 
     set('hud-state', STATES[shownPlay][0]);
     $('hud-state').classList.toggle('is-long', STATES[shownPlay][0].length > 9);
-    set('hud-left', num(leftOf(hud), 'G') + (/^cz/.test(shownPlay) && has(hud.czLife) ? `・ライフ${hud.czLife}` : ''));
+    // ライフは残りGと違うときだけ添える
+    const life = /^cz/.test(shownPlay) && has(hud.czLife) && hud.czLife !== hud.czLeft;
+    set('hud-left', num(leftOf(hud), 'G') + (life ? `・ライフ${hud.czLife}` : ''));
+    // game.js は対象外の項目を 0 で返すので、その状態で意味がある項目だけ出す
+    const cycling = has(hud.cycle) && hud.cycle > 0;
+    const counting = shownPlay === 'normal' || /^cz/.test(shownPlay);
+    const episodic = ['bonusEpisode', 'bonusGraduation', 'stAttack'].includes(shownPlay);
     // 旧 getHud は周期ポイントが無いので、周期内のゲーム数を添える
     const oldCycle = !has(hud.cyclePoint) && shownPlay === 'normal' && has(hud.cycleGame) && has(cycleGames);
-    set('hud-cycle', has(hud.cycle) ? `${hud.cycle}周期目${oldCycle ? ` ${hud.cycleGame}/${cycleGames}G` : ''}` : '―');
-    set('hud-points', has(hud.cyclePoint) ? `${hud.cyclePoint}${has(hud.cyclePointMax) ? `/${hud.cyclePointMax}` : ''}pt` : '―');
-    set('hud-since', num(hud.gamesSinceSt, 'G'));
-    const bonusPoint = has(hud.bonusPoint) ? hud.bonusPoint : (shownPlay === 'bonusRetest' ? hud.points : null);
+    set('hud-cycle', cycling ? `${hud.cycle}周期目${oldCycle ? ` ${hud.cycleGame}/${cycleGames}G` : ''}` : '―');
+    set('hud-points', cycling && has(hud.cyclePoint) ? `${hud.cyclePoint}${has(hud.cyclePointMax) ? `/${hud.cyclePointMax}` : ''}pt` : '―');
+    set('hud-since', num(counting ? hud.gamesSinceSt : null, 'G'));
+    const bonusPoint = shownPlay !== 'bonusRetest' ? null : (has(hud.bonusPoint) ? hud.bonusPoint : hud.points);
     set('hud-bonus', num(bonusPoint, 'pt'));
-    set('hud-episode', has(hud.episodePaid) ? `${hud.episodePaid}${has(hud.episodePaidMax) ? `/${hud.episodePaidMax}` : ''}枚` : '―');
+    set('hud-episode', episodic && has(hud.episodePaid) ? `${hud.episodePaid}${has(hud.episodePaidMax) && shownPlay !== 'stAttack' ? `/${hud.episodePaidMax}` : ''}枚` : '―');
     set('hud-total', num(hud.totalPaid, '枚'));
-    set('hud-memory', has(hud.memoryPoint)
-      ? `${hud.memoryPoint}pt${has(hud.memoryEpisode) ? `・段階${hud.memoryEpisode}` : ''}` : '―');
+    const stage = has(hud.memoryEpisode) ? `段階${hud.memoryEpisode}` : '';
+    let memory = '―';
+    if (shownPlay === 'memory' && has(hud.memoryPoint)) memory = `${hud.memoryPoint}pt${stage ? `・${stage}` : ''}`;
+    if (shownPlay === 'flame' && stage) memory = stage;
+    set('hud-memory', memory);
     set('hud-medals', num(hud.medals));
     set('hud-games', num(hud.games));
     showDelta(hud.medals);
@@ -145,7 +155,8 @@ Killslot.createView = function createView() {
     if (shownMode === 'play') renderHud(hud);
     renderSetting(hud);
     // ST残り3G以下（覚醒）は「3→2→1」を液晶に出す
-    const counting = shownMode === 'play' && shownPlay === 'kakusei' && hud.stLeft >= 1 && hud.stLeft <= 3;
+    // 上位STは表示キーが 'kakusei' にならないので、stPhase で判定する（stPhase は ST 中だけ入る）
+    const counting = shownMode === 'play' && hud.stPhase === 'kakusei' && hud.stLeft >= 1 && hud.stLeft <= 3;
     if (!counting) effects.setCountdown(null);
     else if (!holdCount && effects.setCountdown(hud.stLeft) && syncRetest) sound.play('count');
     if (syncRetest && 'retestBonus' in hud) {
