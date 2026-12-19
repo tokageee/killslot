@@ -69,6 +69,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   let stLeft, stTier, payoutAmount, payoutPaid;
   let memoryLeft, memoryPoint, memoryStage, flameLeft;
   let event; // 結果確定時に設定し、次のレバー操作で null に戻す
+  let nextHint = null; // ST終了時に決め、次のボーナス／CZ突入まで保持（表示用の示唆）
   let debugging = false; // debugSetState 後は true。以降のゲームはすべて demo 扱い（統計に記録しない）
 
   function stoppedCount() {
@@ -168,6 +169,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   function startHit(opts) {
     const o = opts || {};
     resetNormalCounters();
+    nextHint = null;
     if (totalPaid >= pc.graduation.paidThreshold) { // 累計払い出し到達後の次回ボーナスは卒業
       phase = 'graduation';
       bonusLeft = pc.graduation.games;
@@ -210,6 +212,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     bookPt = 0;
     attendPt = 0;
     phase = 'cz';
+    nextHint = null;
     event = 'czStart';
   }
 
@@ -242,7 +245,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
 
   function settleBonus(result) {
     const b = pc.bonus;
-    bonusPoint += b.points[result] || 0;
+    bonusPoint += Math.max(b.points[result] || 0, b.minPoint || 0); // 毎G必ず増える
     if (chance(b.bigPt.rate, 'bonusBigPt')) bonusPoint += b.bigPt.pt;
     bonusLeft--;
     if (bonusLeft > 0) return;
@@ -308,6 +311,8 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     gamesSinceSt = 0;
     shortened = true; // ST終了後は天井短縮
     backToNormal('stEnd');
+    // 次の周期の規定pt（backToNormal の抽選結果）が小さければ示唆。新たに乱数は使わない
+    nextHint = cyclePointMax <= pc.hint.sakuraMaxPoint ? 'sakura' : null;
   }
 
   function settlePayout() {
@@ -383,6 +388,35 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     draw = makeDraw();
   }
 
+  // 演出用ヒント 0〜3（前兆の強さ）。表示専用で、乱数を消費しない・状態を変えない
+  function computeHint() {
+    if (phase !== 'normal') return 0;
+    const lv = pc.hint.levels;
+    const limit = ceilingGamesLimit();
+    const progress = Math.max(
+      cyclePointMax > 0 ? cyclePoint / cyclePointMax : 0,
+      Math.max(bookPt, attendPt) / pc.cz.threshold,
+      limit > 0 ? gamesSinceSt / limit : 0
+    );
+    // 周期到達抽選が次ゲームに迫る（あと1ptで到達）／天井が次ゲーム／到達済み
+    const imminent = cyclePointMax - cyclePoint <= 1 || gamesSinceSt + 1 >= limit;
+    if (progress >= lv[2] || imminent) return 3;
+    if (progress >= lv[1]) return 2;
+    if (progress >= lv[0]) return 1;
+    return 0;
+  }
+
+  function computeFlameInfo() {
+    if (phase !== 'flame') return null;
+    const r = pc.roles.flame;
+    return {
+      chanceRate: r.BOOK3 + r.ATTEND3 + r.RETEST3,
+      freezeRate: pc.flame.freezeRate,
+      finalGame: flameLeft === 1,
+      left: flameLeft,
+    };
+  }
+
   // getHud().state の契約名：内部の phase を、種類（czType・stTier）に応じた名前へ変換する
   function contractState() {
     switch (phase) {
@@ -446,6 +480,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       episodePaid = 0; episodeUnit = 0;
       stLeft = 0; stTier = null; payoutAmount = 0; payoutPaid = 0;
       memoryLeft = 0; memoryPoint = 0; memoryStage = 0; flameLeft = 0;
+      nextHint = null;
       event = null;
       showHud();
     },
@@ -487,6 +522,9 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         memoryPoint: phase === 'memory' ? memoryPoint : 0,
         memoryEpisode: phase === 'memory' || phase === 'flame' ? memoryStage : 0,
         flameLeft: phase === 'flame' ? flameLeft : 0,
+        hint: computeHint(),
+        flameInfo: computeFlameInfo(),
+        nextHint: phase === 'normal' ? nextHint : null,
         event,
       };
     },
@@ -498,6 +536,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     //   st / stAttack / memory / flame / stHonor / stSpecial / stUra / bonusGraduation
     //   （短い名前 cz / bonus / episode / payout / graduation もエイリアスとして使える）
     // opts：{ stPhase:'kakusei'（ST系で残り3G）, czType, points, tier, stage(0〜4), amount, stLeft }
+    //   normal のみ：{ cyclePoint, cyclePointMax, bookPt, attendPt, gamesSinceSt }（hint の確認用）。全状態：{ nextHint:'sakura' }
     //   初期値：ST・上位ST 25G／追試ボーナス 20G／CZ 3G／校舎回想 70G／焔 3G／払い出し決定 4G／エピソード払い出し 0（上限150）
     debugSetState(stateName, opts) {
       const o = opts || {};
@@ -542,6 +581,14 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
 
       resetNormalCounters();
       event = null;
+      nextHint = o.nextHint === 'sakura' ? 'sakura' : null;
+      if (state === 'normal') { // ヒント確認用に周期・CZ・天井の進み具合を指定できる
+        if (Number(o.cyclePointMax) > 0) cyclePointMax = Number(o.cyclePointMax);
+        if (Number(o.cyclePoint) >= 0) cyclePoint = Number(o.cyclePoint) || 0;
+        bookPt = Number(o.bookPt) || 0;
+        attendPt = Number(o.attendPt) || 0;
+        gamesSinceSt = Number(o.gamesSinceSt) || 0;
+      }
       phase = state;
       switch (state) {
         case 'cz': {
