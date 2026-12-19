@@ -1,7 +1,8 @@
 // 【担当 B】A が呼び、B が中身を作る 5 つの関数。
 // この関数名と引数は 2 人の取り決めなので、変えるときは必ず相談する。
 // 絵柄は文字列 '7' / 'BAR' / 'BOOK' / 'ATTEND' / 'RETEST'。
-// 結果は '777'（単位取得）/ '77BAR'（落単）/ 'BOOK3' / 'ATTEND3' / 'RETEST3'（小役）/ 'MISS'（はずれ）。
+// 結果は '777'（単位取得）/ '77BAR'（落単）/ 'BOOK3' / 'ATTEND3' / 'RETEST3'（小役）/ 'MISS'（はずれ）/
+// 'COMPOSITE'（全科目チャンス）/ 'ALLSTAR'（全単位取得）。
 // showHud(hud) は任意の受け口。モード選択（クリック／G キー）の表示もここで扱う。
 window.Killslot = window.Killslot || {};
 
@@ -11,7 +12,7 @@ Killslot.createView = function createView() {
   const sound = Killslot.sound;
 
   // 結果ごとの音（未知の結果は落単と同じ扱い）
-  const RESULT_SOUNDS = { '777': 'pass', BOOK3: 'book', ATTEND3: 'attend', RETEST3: 'retest', MISS: 'miss' };
+  const RESULT_SOUNDS = { '777': 'pass', BOOK3: 'book', ATTEND3: 'attend', RETEST3: 'retest', MISS: 'miss', COMPOSITE: 'composite', ALLSTAR: 'allstar' };
   // レバーを引くと game.js は reset() の直後に startSpin() を呼ぶ。
   // その場合だけ再試験チャンスの札を次の回転へ引き継ぐ（R キーなどの reset 単独では消える）
   let carryRetest = false;
@@ -161,8 +162,9 @@ Killslot.createView = function createView() {
     const name = effects.event(hud.event, hud, STATES[playStateOf(hud)][0], from);
     if (!name) return;
     const omen = effects.omenSeconds(hud.event); // 告知の前兆があるときは、そのぶん遅らせて鳴らす
-    if (omen) sound.play('omen');
-    sound.play(name, omen);
+    const hold = effects.holdSeconds();
+    if (omen) sound.play('omen', hold);
+    sound.play(name, hold + omen);
   }
 
   // syncRetest: 再試験チャンスの札を hud.retestBonus に合わせるか。
