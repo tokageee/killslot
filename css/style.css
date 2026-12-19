@@ -252,7 +252,7 @@ body::after {
 }
 
 /* 止まった瞬間の衝撃（帯が着地するタイミングに合わせる） */
-.reel.is-stopped { animation: reel-hit 0.22s ease-out 0.34s; }
+.reel.is-stopped { animation: reel-hit 0.22s ease-out 0.29s; }
 
 /* ---------- メッセージ（結果・リーチ） ---------- */
 
@@ -558,6 +558,23 @@ body.is-fail .report-verdict { color: #9c0d12; }
   .lights::before,
   .lights::after { animation-duration: 3s !important; }
 }
+
+/* ---------- ミュート表示（画面の隅に小さく） ---------- */
+
+#mute {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  z-index: 1000;
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 13px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.75);
+  border: 1px solid #888;
+  border-radius: 999px;
+}
+#mute[hidden] { display: none; }
 
 /* ---------- 開発用パネル（?debug）。筐体より前に出す ---------- */
 

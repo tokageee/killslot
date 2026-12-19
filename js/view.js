@@ -36,6 +36,7 @@ Killslot.createView = function createView() {
 
     // 待機画面に戻す
     reset() {
+      sound.stopAll();
       effects.clear();
       reels.resetAll();
     },
