@@ -10,6 +10,7 @@
   <p id="auto" class="auto-badge" role="status" hidden>オート中<small>何かキーで解除</small></p>
   <p id="auto-msg" class="auto-badge auto-msg" role="status" hidden></p>
   <label class="auto-opt"><input type="checkbox" id="auto-stop-state">状態変化でオート停止</label>
+  <label class="auto-opt st-opt"><input type="checkbox" id="st-flash" checked>先バレ（筐体フラッシュ）</label>
 
   <main id="machine">
     <!-- 左右のLED柱（状態色に連動） -->
@@ -76,6 +77,11 @@
       <div class="hud-cell"><dt>ゲーム数</dt><dd id="hud-games">0</dd></div>
       <div class="hud-cell hud-balance" id="hud-balance" hidden><dt>収支</dt><dd>投資 <b id="hud-invest">0円</b><small>（20スロ換算）</small>／出枚数 <b id="hud-paid">0枚</b>／差枚 <b id="hud-diff">0枚</b></dd></div>
     </dl>
+
+    <!-- ST中の対応アイコン（effects.js が点灯を切り替える。全点灯で虹色） -->
+    <div id="st-icons" class="st-icons" aria-hidden="true" hidden>
+      <span data-icon="book">本</span><span data-icon="attend">出</span><span data-icon="retest">再</span>
+    </div>
 
     <p class="help">スペース：レバー ／ 1・2・3：リールを止める ／ A：オート</p>
   </main>

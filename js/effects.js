@@ -407,7 +407,7 @@ Killslot.effects = (function () {
     fxTimers.forEach(clearTimeout);
     fxTimers = [];
     pushWaiting = null;
-    document.querySelectorAll('.stage-up, .judge, .puchun, .flame-orb, .bell-gain, .flame-flash').forEach((el) => el.remove());
+    document.querySelectorAll('.stage-up, .judge, .puchun, .flame-orb, .bell-gain, .flame-flash, .st-flash, .revive, .attack-pop, .next-preview').forEach((el) => el.remove());
     document.body.classList.remove('is-puchun', 'is-judging');
   }
 
@@ -418,7 +418,7 @@ Killslot.effects = (function () {
       document.querySelectorAll('.scene-layer').forEach((el) => el.remove());
       clearTimeout(flashTimer);
       flashTimer = null;
-      body.classList.remove('scene-memory', 'scene-flame', 'scene-graduation');
+      body.classList.remove('scene-memory', 'scene-flame', 'scene-graduation', 'scene-st', 'scene-awake', 'scene-attack');
       scene = kind || null;
       if (scene) body.classList.add(`scene-${scene}`);
       if (scene === 'memory') {
@@ -456,16 +456,24 @@ Killslot.effects = (function () {
         if (has(info.left)) items.push(lcdItem('LAST', info.left, 'G', 'is-corner is-tl'));
         if (has(info.total)) items.push(lcdItem('TOTAL', info.total, '枚', info.last ? 'is-big is-rainbow' : 'is-corner is-tr'));
         if (has(info.paid) && !info.last) items.push(lcdItem('', info.paid, '枚', 'is-big'));
+      } else if (kind === 'st' || kind === 'awake') {
+        stLcd(items, kind, info);
+      } else if (kind === 'attack') {
+        if (has(info.left)) items.push(lcdItem('LAST', info.left, 'G', 'is-corner is-tl'));
+        if (has(info.total)) items.push(lcdItem('TOTAL', info.total, '枚', 'is-corner is-tr'));
+        if (has(info.gain)) items.push(lcdItem('上乗せ', `+${info.gain}`, '枚', `is-big is-gain lv-${info.lv || 1}`));
+        else items.push(lcdItem('', '払い出し決定', '', 'is-big is-title'));
       }
     }
     const msg = document.getElementById('message');
     let el = msg.querySelector('.lcd');
-    document.body.classList.toggle('has-lcd', items.length > 0);
+    // ST（共闘）は四隅だけに出し、液晶の文章はそのまま見せる
+    document.body.classList.toggle('has-lcd', items.length > 0 && kind !== 'st');
     if (!items.length) {
       if (el) el.remove();
       return;
     }
-    const key = `${kind}:${items.map((i) => i.textContent).join('|')}`;
+    const key = `${kind}:${info && info.seq ? info.seq : ''}:${items.map((i) => `${i.className}=${i.textContent}`).join('|')}`;
     if (el && el.dataset.key === key) return; // 同じ数字なら作り直さない（動きをやり直さない）
     if (!el) {
       msgText();
@@ -476,6 +484,23 @@ Killslot.effects = (function () {
     el.dataset.key = key;
     el.className = `lcd lcd-${kind}`;
     el.replaceChildren(...items);
+  }
+
+  // ST中の液晶：四隅に LAST・連数・TOTAL・継続率。覚醒は「覚醒」と LAST を大きく。ホールド中は「前兆」
+  function stLcd(items, kind, info) {
+    const has = Number.isFinite;
+    const hold = info.hold ? ' is-hold' : '';
+    const rate = has(info.rate) ? lcdItem('継続率', info.rate, '%', `is-corner is-br lv-${info.rateLv || 1}`) : null;
+    if (kind === 'awake') {
+      items.push(lcdItem('', '覚醒', '', 'is-awake-mark'));
+      if (has(info.left)) items.push(lcdItem('LAST', info.left, 'G', `is-big is-count${hold}`));
+    } else if (has(info.left)) {
+      items.push(lcdItem('LAST', info.left, 'G', `is-corner is-tl${hold}`));
+    }
+    if (has(info.chain)) items.push(lcdItem('', info.chain, '連', 'is-corner is-tr'));
+    if (has(info.total)) items.push(lcdItem('TOTAL', Math.round(info.total).toLocaleString('ja-JP'), '枚', 'is-corner is-bl'));
+    if (rate) items.push(rate);
+    if (info.hold) items.push(lcdItem('', '前兆', '', 'is-omen'));
   }
 
   // 校舎回想：セピア〜青の色調と、降る雪・昇る泡
@@ -632,6 +657,89 @@ Killslot.effects = (function () {
     // charge は青い核のまま、judgeSuccess か次のレバーまで待つ
   }
 
+  /* ---------- ST演出：対応アイコン・先バレ・揺れ・復活・上乗せ・次回予告 ---------- */
+
+  const REVIVE_MS = 2600;
+  const ATTACK_POP_MS = 2200;
+  const PREVIEW_MS = 3400;
+
+  // 対応アイコン（本・出・再）。list は [真偽×3]。null で隠す。全点灯は虹色
+  function setIcons(list) {
+    const el = document.getElementById('st-icons');
+    if (!el) return;
+    const on = Array.isArray(list);
+    el.hidden = !on;
+    document.body.classList.toggle('has-icons', on);
+    if (!on) return;
+    el.querySelectorAll('[data-icon]').forEach((icon, i) => icon.classList.toggle('is-on', !!list[i]));
+    el.classList.toggle('is-full', list.length > 0 && list.every(Boolean));
+  }
+
+  // 先バレ：筐体フラッシュ
+  function stFlash() {
+    document.querySelectorAll('.st-flash').forEach((el) => el.remove());
+    const el = make('div', 'st-flash');
+    el.setAttribute('aria-hidden', 'true');
+    el.addEventListener('animationend', () => el.remove());
+    document.body.appendChild(el);
+    const machine = document.getElementById('machine');
+    machine.classList.remove('is-st-flash');
+    void machine.offsetWidth;
+    machine.classList.add('is-st-flash');
+    later(900, () => machine.classList.remove('is-st-flash'));
+    Killslot.sound.play('stFlash');
+  }
+
+  // 揺れ示唆：リール停止時に筐体を揺らす（strong は最後の停止）
+  function stShake(strong) {
+    Killslot.sound.play(strong ? 'shakeBig' : 'shake');
+    if (reducedMotion.matches) return;
+    const k = strong ? 1.8 : 1;
+    const at = (x, y) => ({ left: `calc(var(--u) * ${x * k})`, top: `calc(var(--u) * ${y * k})` });
+    document.getElementById('machine').animate(
+      [at(0, 0), at(-1.2, 0.8), at(1.1, -0.9), at(-0.8, 0.6), at(0.5, -0.3), at(0, 0)],
+      { duration: strong ? 520 : 320 }
+    );
+  }
+
+  // ホールドからの確定：復活カットイン
+  function revive() {
+    document.querySelectorAll('.revive').forEach((el) => el.remove());
+    const el = make('div', 'revive');
+    el.setAttribute('aria-hidden', 'true');
+    el.appendChild(make('i', 'revive-slash'));
+    el.appendChild(make('p', 'revive-sub', 'ST継続'));
+    el.appendChild(make('p', 'revive-text', '復活'));
+    document.body.appendChild(el);
+    later(REVIVE_MS, () => el.remove());
+  }
+
+  // 払い出し決定パートの最終G：上乗せ枚数と確定 TOTAL をリールの上に出す
+  function attackPop(info) {
+    document.querySelectorAll('.attack-pop').forEach((el) => el.remove());
+    const el = make('div', `attack-pop lv-${info.lv || 1}`);
+    el.setAttribute('aria-hidden', 'true');
+    el.appendChild(make('p', 'attack-pop-gain', `+${info.gain}枚`));
+    if (Number.isFinite(info.total)) el.appendChild(make('p', 'attack-pop-total', `払い出し確定 ${Math.round(info.total).toLocaleString('ja-JP')}枚`));
+    document.querySelector('.stage').appendChild(el);
+    later(ATTACK_POP_MS, () => el.remove());
+  }
+
+  // ST終了：白画面の次回予告。info = { title, chain, total }
+  function nextPreview(info) {
+    document.querySelectorAll('.next-preview').forEach((el) => el.remove());
+    const el = make('div', 'next-preview');
+    el.setAttribute('aria-hidden', 'true');
+    el.appendChild(make('p', 'next-preview-head', '次回'));
+    el.appendChild(make('p', 'next-preview-title', `「${info.title}」`));
+    const stats = [];
+    if (Number.isFinite(info.chain)) stats.push(`${info.chain}連`);
+    if (Number.isFinite(info.total)) stats.push(`TOTAL ${Math.round(info.total).toLocaleString('ja-JP')}枚`);
+    if (stats.length) el.appendChild(make('p', 'next-preview-stats', stats.join('　')));
+    document.body.appendChild(el);
+    later(PREVIEW_MS, () => el.remove());
+  }
+
   // 押し順ベルの結果。ok: 正解（amount 枚）／こぼし
   function bell(ok, amount) {
     setMessage(ok ? `ベル！ +${amount}枚` : 'ベル…こぼし');
@@ -752,6 +860,12 @@ Killslot.effects = (function () {
     },
     setRetest,
     setCountdown,
+    setIcons,
+    stFlash,
+    stShake,
+    revive,
+    attackPop,
+    nextPreview,
     setFlame,
     setSakura,
     // 出来事の音の名前（画面は変えない）

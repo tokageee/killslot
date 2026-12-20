@@ -18,7 +18,7 @@ Killslot.sound = (function () {
   let muted = false;
   let stopCount = 0;
   let bgmLevel = 0;           // 鳴らしている BGM の層の数（0 は無し）
-  let ambientName = null;     // 鳴らしている持続音（'memory' | 'flame' | null）
+  let ambientName = null;     // 鳴らしている持続音（'memory' | 'flame' | 'heartbeat' | null）
   const groups = new Map();   // 'fx' | 'spin' | 'reach' | 'result' → { out, sources }
   const DIRECT = ['puchun'];  // bus を通さない組（プチュンの音は、切った後も鳴らす）
   const PUCHUN_S = 2.6;       // 暗転の長さ（effects.js の PUCHUN_MS と合わせる）
@@ -407,6 +407,13 @@ Killslot.sound = (function () {
         return chord.reduce((sum, f) => sum + Math.sin(2 * Math.PI * f * t), 0) * 0.018 * swell * edge;
       },
     },
+    // ST覚醒：ドクン・ドクンという心拍
+    heartbeat: {
+      seconds: 0.9,
+      wave: (t) =>
+        pulse(t, 0, 52, 0.09, 0.5) + pulse(t, 0, 104, 0.035, 0.12) +
+        pulse(t, 0.24, 46, 0.1, 0.38) + pulse(t, 0.24, 92, 0.03, 0.08),
+    },
     // 再履修の焔：低い3音の短いモチーフを繰り返す
     flame: {
       seconds: 1.6,
@@ -620,6 +627,48 @@ Killslot.sound = (function () {
     },
   });
 
+  // ST演出の音（先バレ・揺れ・復活・上乗せ）。どれも短く、このゲーム用に作った音
+  Object.assign(SOUNDS, {
+    // 先バレ：上へ抜ける「キュイン」
+    stFlash(now) {
+      stopGroup('stfx');
+      tone('stfx', now, { freq: 880, to: 3520, dur: 0.28, vol: 0.14, type: 'square', attack: 0.004 });
+      tone('stfx', now + 0.05, { freq: 1320, to: 5280, dur: 0.24, vol: 0.08, type: 'sawtooth', attack: 0.004 });
+    },
+    // 揺れ：低い「ゴッ」
+    shake(now) {
+      tone('stfx', now, { freq: 70, to: 40, dur: 0.22, vol: 0.45 });
+      noise('stfx', now, { dur: 0.1, vol: 0.18, freq: 400, filter: 'lowpass' });
+    },
+    shakeBig(now) {
+      tone('stfx', now, { freq: 64, to: 30, dur: 0.4, vol: 0.7 });
+      noise('stfx', now, { dur: 0.2, vol: 0.3, freq: 500, filter: 'lowpass' });
+    },
+    // 復活：破裂音のあと上がる和音
+    revive(now) {
+      stopGroup('stfx');
+      noise('stfx', now, { dur: 0.3, vol: 0.4, freq: 3000, q: 0.6 });
+      tone('stfx', now, { freq: 80, to: 30, dur: 0.6, vol: 0.8 });
+      [392, 523, 659, 784, 1047].forEach((freq, i) => {
+        tone('stfx', now + 0.25 + i * 0.07, { freq, dur: i === 4 ? 0.9 : 0.2, vol: 0.12, type: 'square', attack: 0.01 });
+      });
+    },
+    // 上乗せ：メダルが重なる音
+    attackUp(now) {
+      [0, 0.06, 0.12].forEach((d, i) => tone('stfx', now + d, { freq: 1760 + i * 220, dur: 0.1, vol: 0.12, type: 'triangle' }));
+      tone('stfx', now, { freq: 110, to: 70, dur: 0.2, vol: 0.4 });
+    },
+    // 上乗せ最大：きらびやかな上昇
+    attackMax(now) {
+      stopGroup('stfx');
+      [523, 659, 784, 1047, 1319, 1568, 2093].forEach((freq, i) => {
+        tone('stfx', now + i * 0.05, { freq, dur: i === 6 ? 0.8 : 0.12, vol: 0.12, type: 'square', attack: 0.005 });
+      });
+      noise('stfx', now + 0.35, { dur: 0.6, vol: 0.2, freq: 7000, filter: 'highpass' });
+      tone('stfx', now, { freq: 90, to: 40, dur: 0.5, vol: 0.6 });
+    },
+  });
+
   // 告知の前兆：2音のチャイム（このゲーム用の音）。結果音に止められないよう別の組にする
   SOUNDS.omen = function omen(now) {
     stopGroup('omen');
@@ -637,7 +686,7 @@ Killslot.sound = (function () {
     bgm(level) {
       safely(() => setBgm(level));
     },
-    // 状態ごとの持続音（'memory' | 'flame' | null）。同じ名前なら鳴らし直さない
+    // 状態ごとの持続音（'memory' | 'flame' | 'heartbeat' | null）。同じ名前なら鳴らし直さない
     ambient(name) {
       safely(() => setAmbient(name));
     },
