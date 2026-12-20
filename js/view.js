@@ -50,14 +50,17 @@ Killslot.createView = function createView() {
     document.body.classList.toggle('is-nav', index >= 0);
   }
 
+  // ベル正解の表示枚数の予備（メダルの増分が取れないとき）。表示どおりの枚数で払う設定なので config と同じ
+  const bellPayout = () => Killslot.config?.play?.payouts?.BELL || 0;
+  let spinMedals = null; // 回転開始時（ベット後）のメダル。結果の増分＝実際の払い出し
+
   // ベルの結果を押し順で出し分ける。押し順の無いベル（旧 game）は null
   function bellOutcome() {
     const hud = readHud();
     if (!hud || !parseOrder(hud.pushOrder)) return null;
     const ok = hud.pushResult !== 'miss';
-    const diff = Number.isFinite(hud.medals) && lastMedals !== null ? hud.medals - lastMedals : 0;
-    const payout = Killslot.config?.play?.payouts?.BELL;
-    return { ok, amount: diff > 0 ? diff : (payout || 0) };
+    const diff = Number.isFinite(hud.medals) && Number.isFinite(spinMedals) ? hud.medals - spinMedals : 0;
+    return { ok, amount: diff > 0 ? diff : bellPayout() };
   }
 
   function renderPush(hud) {
@@ -394,7 +397,7 @@ Killslot.createView = function createView() {
     ],
     countdown: (view) => [3, 2, 1].map((n, i) =>
       [i * 1200, () => view.showHud(demoHud({ stLeft: n, stPhase: 'kakusei' }))]),
-    // 押し順ナビ：中→左→右。正しく押して +10枚
+    // 押し順ナビ：中→左→右。正しく押して +（config のベル枚数）
     nav: (view) => navDemo(view, [1, 0, 2], [1, 0, 2], true),
     // 押し順ナビ：中→左→右 のところを左→中→右で押してこぼす
     navMiss: (view) => navDemo(view, [1, 0, 2], [0, 1, 2], false),
@@ -411,7 +414,7 @@ Killslot.createView = function createView() {
     const steps = pressed.map((index, i) => [700 + i * 600, () => view.stopReel(index, 'BELL')]);
     steps.push([700 + pressed.length * 600 + 300, () => {
       effects.result('BELL');
-      effects.bell(ok, 10);
+      effects.bell(ok, bellPayout());
       $('spill').hidden = ok;
       sound.play(ok ? 'bell' : 'bellMiss');
       if (ok) sound.play('bellOk');
@@ -456,6 +459,7 @@ Killslot.createView = function createView() {
       $('spill').hidden = true;
       const game = Killslot.game;
       const now = game && game.state === 'spinning' ? game.getHud() : null;
+      spinMedals = now ? now.medals : null;
       setOrder(now ? parseOrder(now.pushOrder) : null);
       // プチュン：back がレバーの時点で freeze: true を渡した回だけ（77落単の回は back が渡さない）
       if (now && now.mode === 'play' && now.freeze === true) puchun();
