@@ -72,24 +72,59 @@ Killslot.createView = function createView() {
 
   /* ---------- オートモード（A キーで切替、ほかのキーで解除） ---------- */
 
-  const AUTO = { first: 500, gap: 300, next: 700, show: 4500 };
+  const AUTO = { first: 500, gap: 300, next: 700, show: 4500, msg: 3000 };
+  const AUTO_STOP_KEY = 'killslot:autoStopOnState:v1'; // 「状態変化でオート停止」の設定
   let autoTimer = null;
   let autoOn = false;
   let autoStops = 0; // この回転で止めた本数
+  let autoOrder = null; // この回転で止める順（ベルの pushOrder。無ければ左・中・右）
+  let autoState = null; // オート開始後に最後に見た getHud().state
+  let autoMsgTimer = null;
+
+  function loadAutoStopOnState() {
+    try { return window.localStorage.getItem(AUTO_STOP_KEY) === '1'; } catch (e) { return false; }
+  }
+  function saveAutoStopOnState(on) {
+    try { window.localStorage.setItem(AUTO_STOP_KEY, on ? '1' : '0'); } catch (e) { /* 保存できなくても動かす */ }
+  }
+  let autoStopOnState = loadAutoStopOnState();
+
+  function readState() {
+    const hud = readHud();
+    return hud && typeof hud.state === 'string' ? hud.state : null;
+  }
+
+  function showAutoMsg(text) {
+    clearTimeout(autoMsgTimer);
+    const el = $('auto-msg');
+    el.textContent = text;
+    el.hidden = false;
+    autoMsgTimer = setTimeout(() => { el.hidden = true; }, AUTO.msg);
+  }
 
   function autoStep() {
     const game = Killslot.game;
+    // 状態が変わったら止める（設定 ON のときだけ。state の無い旧 game では何もしない）
+    const state = readState();
+    if (autoStopOnState && state && autoState && state !== autoState) {
+      setAuto(false);
+      showAutoMsg('オート停止：状態変化');
+      return;
+    }
+    if (state) autoState = state;
     let wait = 200; // 結果が出るまで待つ
     if (game.state === 'spinning') {
       if (autoStops < 3) {
-        game.pressStop(autoStops); // 左・中・右の順
+        // ベルの押し順があればその順、無ければ左・中・右の順
+        if (autoStops === 0) autoOrder = parseOrder(readHud()?.pushOrder) || [0, 1, 2];
+        game.pressStop(autoOrder[autoStops]);
         autoStops += 1;
         if (autoStops < 3) wait = AUTO.gap;
       }
     } else if (autoStops === 3) {
       // 結果が出た直後。通知書や告知があるときは、読める時間だけ長く待つ
       autoStops = 0;
-      const busy = game.getHud().event || /is-pass|is-fail/.test(document.body.className);
+      const busy = readHud()?.event || /is-pass|is-fail/.test(document.body.className);
       wait = busy ? AUTO.show : AUTO.next;
     } else {
       game.pullLever();
@@ -105,6 +140,8 @@ Killslot.createView = function createView() {
     $('auto').hidden = !autoOn;
     if (!autoOn) return;
     autoStops = 0;
+    autoState = readState();
+    $('auto-msg').hidden = true;
     // 回転中に ON にしたときは、残っているリールを順に止める（止まっているリールの指示は無視される）
     autoTimer = setTimeout(autoStep, AUTO.gap);
   }
@@ -114,6 +151,17 @@ Killslot.createView = function createView() {
     if (autoOn) setAuto(false); // 解除したキーの本来の動作はそのまま働く
     else if (e.key === 'a' || e.key === 'A') setAuto(true);
   });
+
+  // 「状態変化でオート停止」のチェックボックス。押したあとはフォーカスを外し、スペースなどのキーで切り替わらないようにする
+  const autoStopBox = document.getElementById('auto-stop-state');
+  if (autoStopBox) {
+    autoStopBox.checked = autoStopOnState;
+    autoStopBox.addEventListener('change', () => {
+      autoStopOnState = autoStopBox.checked;
+      saveAutoStopOnState(autoStopOnState);
+      autoStopBox.blur();
+    });
+  }
 
   /* ---------- モード表示と遊戯HUD ---------- */
 
