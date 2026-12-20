@@ -459,7 +459,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       // RETEST3 の次回はリプレイ（メダルを引かない）。デモ回では消費しない
       const replay = retestBonus && !forced;
       if (!replay) {
-        if (medals < pc.bet) { medals += pc.refillMedals; refills++; }
+        if (medals < pc.bet) { medals += pc.investMedals; refills++; } // 持ち玉切れ：自動で追加投資（払い出しには数えない）
         medals -= pc.bet;
         invested += pc.bet;
       }
@@ -551,7 +551,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     // 遊戯モード全体を初期化する（設定は変えない。キー割当なし）
     resetPlay() {
       debugging = false;
-      medals = pc.startMedals;
+      medals = pc.investMedals; // 開始時に1回分（10,000円・500枚）を投資
       games = 0;
       refills = 0;
       retestBonus = false;
@@ -586,7 +586,10 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         medals,
         games,
         retestBonus,
-        refills,
+        refills, // 追加投資の回数
+        investYen: pc.investYen * (1 + refills), // 累計投資額（円）
+        mochi: medals, // 持ち玉枚数
+        recoverYen: medals * pc.yenPerMedal - pc.investYen * (1 + refills), // 回収金額（円）＝持ち玉×20円−累計投資額。プラスなら回収プラス、マイナスなら投資超過
         debugSetting: setting,
         state: contractState(),
         cycle: inNormal ? cycle : 0,
