@@ -25,7 +25,7 @@ Killslot.config = {
     // 小役（チャンス目）の成立確率。残りは MISS。77BAR・777 は自然には出ない（デモ P/F 用）
     roles: {
       normal: { BOOK3: 1 / 38.9, ATTEND3: 1 / 38.9, RETEST3: 1 / 77.7, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281, BELL: 1 / 40 }, // 通常・CZ・ボーナス・回想など
-      st: { BOOK3: 0.4 / 9.9, ATTEND3: 0.4 / 9.9, RETEST3: 0.2 / 9.9, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281, BELL: 1 / 40 },   // ST中：BOOK3+ATTEND3+RETEST3 で約1/9.9
+      st: { BOOK3: 0.4 / 9.9, ATTEND3: 0.4 / 9.9, RETEST3: 0.2 / 9.9, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281 },   // ST中：BOOK3+ATTEND3+RETEST3 で約1/9.9。ベルは st.bellRate（ST種別ごと）
       flame: { BOOK3: 0.4 / 3, ATTEND3: 0.4 / 3, RETEST3: 0.2 / 3, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281, BELL: 1 / 40 },     // 再履修の焔：BOOK3+ATTEND3+RETEST3 で1/3
     },
 
@@ -119,6 +119,8 @@ Killslot.config = {
       baseRate: { normal: 0.01189, honor: 0.01818, special: 0.02378, ura: 0.04422 },
       chanceWin: { normal: 0.06, honor: 0.08, special: 0.1, ura: 0.15 }, // チャンス目（BOOK3/ATTEND3/RETEST3/COMPOSITE）での即当選率。外れるとホールド前兆へ
       // 覚醒（残り kakuseiGames G 以下）：ボーナス抽選率を上げる（共闘側の baseRate はその分だけ低く校正してある）
+      // ST中のベル出現率（押し順ナビで揃えて純増する。ST中は ST の種別ごとに高い）。純増の目標は 単位 約2.8／優等生 約4／特待生 約5／裏 約6 枚/G
+      bellRate: { normal: 0.384, honor: 0.477, special: 0.555, ura: 0.63 },
       kakusei: { baseMult: 4, chanceMult: 1.5 },
       hold: { games: 3 },  // ホールド前兆：ST中にチャンス目（当選せず）で入る。残りGは減らない。前兆中にチャンス目でボーナス確定
       // 対応アイコン（本=BOOK3・出=ATTEND3・再=RETEST3）：点灯中は対応チャンス目の chanceWin が winMult 倍
@@ -127,7 +129,7 @@ Killslot.config = {
       flashRate: 0.7,      // ボーナス確定ゲームで先バレ（flash）を立てる率
       shakeRate: 0.5,      // チャンス目以外のボーナス確定ゲームで揺れ（shake）を立てる率
       payoutGames: 4,     // 払い出し決定パートの長さ
-      payoutValues: [[200, 60], [220, 20], [240, 12], [260, 5], [280, 3]], // 払い出し枚数（枚, 重み）。4Gで割るので毎G50枚以上・最低合計200枚
+      payoutValues: [[100, 60], [110, 20], [120, 12], [130, 5], [140, 3]], // 払い出し枚数（枚, 重み）。4Gで割るので毎G25枚以上・最低合計100枚
       promote: { rate: 0.5, values: [[1000, 70], [2000, 25], [3000, 5]] }, // 最大枚数のとき昇格
       afterUra: 'honor',  // 裏・特待生ST終了後に入るST
     },
@@ -151,7 +153,7 @@ Killslot.config = {
     // 周期抽選にだけ掛ける（CZ突入・CZ成功率には掛けない。天井の100%も変えない）。通常時のボーナス初当りを公開値に合わせた値
     bonusRateScale: [0.133, 0.29, 0.35, 0.744, 0.867, 0.943],
     // すべての払い出し枚数に掛ける（端数は繰り越し）。補給メダルを除いた機械割を公開値に合わせた値
-    payoutScale: [1.255, 1.209, 1.257, 1.124, 0.88, 0.72],
+    payoutScale: [1.14, 1.09, 1.16, 1.0, 0.79, 0.65],
   },
 
   // 待ち時間（ミリ秒）

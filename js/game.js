@@ -111,6 +111,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     const w = {};
     let sum = 0;
     for (const k of CHANCE_ROLES) { w[k] = roles[k] || 0; sum += w[k]; }
+    if (phase === 'st') { sum += pc.st.bellRate[stTier] - w.BELL; w.BELL = pc.st.bellRate[stTier]; } // ST中のベルはST種別ごと
     w.MISS = 1 - sum;
     return w;
   }
