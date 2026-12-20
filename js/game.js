@@ -63,6 +63,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
 
   // ---- 遊戯モードの状態（R リセットでは消えない。resetPlay() で初期化） ----
   let medals, games, refills, retestBonus, totalPaid, payCarry;
+  let invested, paidTotal, stBase, stResult; // 収支表示用（invested/paidTotal は resetPlay まで保持。stResult は ST 終了 event と一緒に渡し次のレバーで null）
   let phase; // 'normal' | 'cz' | 'bonus' | 'episode' | 'st' | 'payout' | 'memory' | 'flame' | 'graduation'
   let cycle, cycleGame, cyclePoint, cyclePointMax, bookPt, attendPt;
   let gamesSinceSt, shortened;
@@ -94,6 +95,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     payCarry = scaled - whole;
     medals += whole;
     totalPaid += whole;
+    paidTotal += whole;
   }
 
   // ---- 抽選テーブル ----
@@ -166,6 +168,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   }
 
   function enterSt(tier, ev) {
+    if (phase !== 'st' && phase !== 'payout') markStBase(); // 裏→優等生ST以上の継続などは同じ区間
     phase = 'st';
     stTier = tier;
     stLeft = pc.st.games;
@@ -173,6 +176,9 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     shortened = false;
     event = ev || (tier === 'normal' ? 'stStart' : 'upperStStart');
   }
+
+  // ST区間の差枚の起点（ST突入ゲームの払い出しまでは含めない）
+  function markStBase() { stBase = paidTotal - invested; }
 
   function startMemory() {
     phase = 'memory';
@@ -349,6 +355,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     gamesSinceSt = 0;
     shortened = true; // ST終了後は天井短縮
     backToNormal('stEnd');
+    stResult = (paidTotal - invested) - stBase;
     // 次の周期の規定pt（backToNormal の抽選結果）が小さければ示唆。新たに乱数は使わない
     nextHint = cyclePointMax <= pc.hint.sakuraMaxPoint ? 'sakura' : null;
   }
@@ -417,12 +424,14 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   // 1ゲーム分の開始処理（メダル・リプレイ・ゲーム数・抽選）。pullLever と simulateSpin で共有
   function beginSpin() {
     event = null;
+    stResult = null;
     if (mode === 'play') {
       // RETEST3 の次回はリプレイ（メダルを引かない）。デモ回では消費しない
       const replay = retestBonus && !forced;
       if (!replay) {
         if (medals < pc.bet) { medals += pc.refillMedals; refills++; }
         medals -= pc.bet;
+        invested += pc.bet;
       }
       if (replay) retestBonus = false;
       games++;
@@ -493,6 +502,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       mode = next;
       flow = 'idle';
       event = null; // 突入・終了カードの再表示を防ぐ
+      stResult = null;
       view.reset();
       showHud();
       return true;
@@ -516,6 +526,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       retestBonus = false;
       totalPaid = 0;
       payCarry = 0;
+      invested = 0; paidTotal = 0; stBase = 0; stResult = null;
       phase = 'normal';
       resetNormalCounters();
       gamesSinceSt = 0;
@@ -527,6 +538,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       memoryLeft = 0; memoryPoint = 0; memoryStage = 0; flameLeft = 0;
       nextHint = null;
       event = null;
+      stResult = null;
       showHud();
     },
 
@@ -563,6 +575,10 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         stPhase: inSt ? (stLeft <= pc.st.kakuseiGames ? 'kakusei' : 'kyoto') : null,
         stTier: inSt || phase === 'payout' ? stTier : null,
         totalPaid,
+        invested,
+        paidTotal,
+        diff: paidTotal - invested,
+        stResult,
         memoryLeft: phase === 'memory' ? memoryLeft : 0,
         memoryPoint: phase === 'memory' ? memoryPoint : 0,
         memoryEpisode: phase === 'memory' || phase === 'flame' ? memoryStage : 0,
@@ -628,7 +644,9 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
 
       resetNormalCounters();
       event = null;
+      stResult = null;
       nextHint = o.nextHint === 'sakura' ? 'sakura' : null;
+      markStBase(); // デバッグ遷移後のST区間差枚はここから数える
       if (state === 'normal') { // ヒント確認用に周期・CZ・天井の進み具合を指定できる
         if (Number(o.cyclePointMax) > 0) cyclePointMax = Number(o.cyclePointMax);
         if (Number(o.cyclePoint) >= 0) cyclePoint = Number(o.cyclePoint) || 0;
@@ -764,6 +782,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       retestBonus = false;
       flow = 'idle';
       event = null; // 突入・終了カードの再表示を防ぐ
+      stResult = null;
       view.reset();
       showHud();
     },
