@@ -300,6 +300,18 @@ Killslot.createView = function createView() {
     const el = $('hud-diff');
     el.textContent = `${formatMedals(diff, true)}枚`;
     el.className = diff > 0 ? 'is-plus' : (diff < 0 ? 'is-minus' : '');
+    renderRecover(hud.recoverYen);
+  }
+
+  // 回収金額（getHud().recoverYen）。無い旧 getHud では出さない。プラスは緑、マイナスは赤、0は通常色
+  function renderRecover(yen) {
+    const has = Number.isFinite(yen);
+    $('hud-recover-wrap').hidden = !has;
+    if (!has) return;
+    const v = Math.round(yen);
+    const el = $('hud-recover');
+    el.textContent = `${v > 0 ? '+' : (v < 0 ? '-' : '')}${Math.abs(v).toLocaleString('ja-JP')}円`;
+    el.className = v > 0 ? 'is-plus' : (v < 0 ? 'is-minus' : '');
   }
 
   // investYen が増えたら「追加投資 +○円」を短く出す（初回・減ったとき＝リセットは出さない）
@@ -907,9 +919,11 @@ Killslot.createView = function createView() {
     add('HUD 一発勝負', Object.assign({}, sample, { mode: 'oneshot' }));
     add('HUD 旧形式', { mode: 'play', medals: 100, state: 'normal', cycle: 2, cycleGame: 7, event: null });
     add('HUD 収支 プラス', Object.assign({}, sample, { invested: 800, paidTotal: 2345, diff: 1545 }));
-    const yen = Object.assign({}, sample, { investYen: 30000, mochi: 1234, diff: -266 });
+    const yen = Object.assign({}, sample, { investYen: 30000, mochi: 1234, diff: -266, recoverYen: -5320 });
     add('HUD 投資・持ち玉 マイナス', yen);
-    add('HUD 投資・持ち玉 プラス', Object.assign({}, yen, { investYen: 10000, mochi: 2345, diff: 1845 }));
+    add('HUD 投資・持ち玉 プラス', Object.assign({}, yen, { investYen: 10000, mochi: 2345, diff: 1845, recoverYen: 36900 }));
+    add('HUD 回収 ±0', Object.assign({}, yen, { investYen: 10000, mochi: 500, diff: 0, recoverYen: 0 }));
+    add('HUD 回収なし（旧形式）', Object.assign({}, yen, { recoverYen: undefined }));
     addFx('HUD 追加投資 +10,000円', () => {
       games += 1;
       target.showHud(Object.assign({}, yen, { games }));

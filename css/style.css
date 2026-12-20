@@ -803,6 +803,9 @@ body.mode-play.has-balance .reel { height: calc(var(--u) * 31.5); }
 .hud-balance small { font-size: 0.7em; opacity: 0.7; }
 #hud-diff.is-plus { color: #5dff8a; }
 #hud-diff.is-minus { color: #ff6b62; }
+#hud-recover-wrap[hidden] { display: none; }
+#hud-recover.is-plus { color: #5dff8a; }
+#hud-recover.is-minus { color: #ff6b62; }
 /* 追加投資（investYen が増えたときに差枚の右へ短く出す） */
 #hud-invest-add { margin-left: calc(var(--u) * 1); padding: 0 calc(var(--u) * 0.6); border-radius: calc(var(--u) * 0.5); background: rgba(255, 107, 98, 0.18); color: #ffb3ad; font-weight: 900; white-space: nowrap; }
 #hud-invest-add[hidden] { display: none; }
