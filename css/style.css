@@ -785,6 +785,17 @@ body.mode-play #message { font-size: calc(var(--u) * 4.6); line-height: 1.25; ma
 .hud-state dd.is-long { font-size: calc(var(--u) * 2.7); }
 body.mode-play:not(.play-normal) .hud-state { border-color: var(--c1); background: linear-gradient(180deg, var(--c3), var(--c2)); }
 body.play-kakusei .hud-state { animation: hud-flash 0.6s ease-in-out infinite; }
+/* 収支（invested / paidTotal がある getHud のときだけ4段目に出す。そのぶんリール窓を詰める） */
+body.has-balance .hud { grid-template-rows: repeat(3, minmax(0, 1fr)) minmax(0, 0.8fr); height: calc(var(--u) * 23); }
+body.mode-play.has-balance .stage { height: calc(var(--u) * 43); }
+body.mode-play.has-balance .reel { height: calc(var(--u) * 31.5); }
+.hud-balance { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: center; gap: calc(var(--u) * 1.2); }
+.hud-balance[hidden] { display: none; }
+.hud-balance dd { font-size: calc(var(--u) * 2.2); color: #dfe6ee; }
+.hud-balance b { color: #8ff0ff; }
+.hud-balance small { font-size: 0.7em; opacity: 0.7; }
+#hud-diff.is-plus { color: #5dff8a; }
+#hud-diff.is-minus { color: #ff6b62; }
 #hud-delta { font-weight: 900; }
 #hud-delta.is-up { color: #ffe27a; }
 #hud-delta.is-down { color: #ff9a92; }
@@ -1111,6 +1122,12 @@ body.is-fail .report-verdict { color: #9c0d12; }
 .report.is-transition.is-start .report-verdict { color: #a3300a; }
 .report.is-transition.is-end .report-verdict { color: #33415f; }
 .report.is-transition.is-end .report-stamp { color: #33415f; border-color: #33415f; }
+/* ST終了リザルト：今回のSTの差枚を大きく */
+.report-row.is-stresult { grid-column: 1 / -1; justify-content: center; align-items: center; gap: calc(var(--u) * 2); border-bottom-width: 2px; }
+.report-row.is-stresult dt { font-size: 1.1em; opacity: 0.85; }
+.report-row.is-stresult dd { font-size: 2.6em; font-weight: 900; line-height: 1.05; color: #33415f; font-variant-numeric: tabular-nums; }
+.report-row.is-stresult.is-plus dd { color: #0f8a3a; }
+.report-row.is-stresult.is-minus dd { color: #c4161c; }
 
 /* 合格の光と紙吹雪／落単の暗幕（通知書より後ろ、筐体より手前） */
 .fx {

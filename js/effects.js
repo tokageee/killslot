@@ -72,6 +72,8 @@ Killslot.effects = (function () {
     stEnd: {
       tone: 'is-end', sound: 'shiftEnd', stamp: '終了', verdict: () => '単位ST終了', comment: 'おつかれさまでした。',
       row: (h) => ['累計払い出し', paid(h.totalPaid, '枚')],
+      // 今回のST の差枚（getHud().stResult があるときだけ。旧 getHud では出さない）
+      result: (h) => (Number.isFinite(h.stResult) ? Math.round(h.stResult) : null),
     },
     memoryStart: { tone: 'is-start', sound: 'memory', stamp: '回想', verdict: () => '校舎回想', comment: '思い出がポイントになる。' },
     flameStart: { tone: 'is-start', sound: 'flame', stamp: '再燃', verdict: () => '再履修の焔', comment: 'まだ終わっていない。' },
@@ -271,12 +273,18 @@ Killslot.effects = (function () {
     const rows = [['科目名', '運命のリール概論', '']];
     const extra = data.row && data.row(hud);
     if (extra && extra[1]) rows.push([extra[0], extra[1], 'is-grade']);
+    const result = data.result ? data.result(hud) : null;
+    if (result !== null) {
+      const sign = result > 0 ? '+' : '';
+      rows.unshift(['今回のST', `${sign}${result.toLocaleString('ja-JP')}枚`, `is-stresult ${result > 0 ? 'is-plus' : (result < 0 ? 'is-minus' : '')}`.trim()]);
+    }
     rows.push(['講評', typeof data.comment === 'function' ? data.comment(hud) : data.comment, 'is-comment']);
     const verdict = data.verdict(hud, stateName);
     // 成績通知書と区別して「学務通知」にする
     const card = buildCard({ head: '学務通知', verdict, stamp: data.stamp, rows });
     card.classList.add('is-transition', data.tone);
     if (verdict.length > 9) card.classList.add('is-long');
+    if (result !== null) card.classList.add('has-stresult');
     return card;
   }
 

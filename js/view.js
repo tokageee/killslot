@@ -187,6 +187,11 @@ Killslot.createView = function createView() {
   const SUBTITLE_ONESHOT = '運命の期末試験';
   const debugMode = new URLSearchParams(location.search).has('debug');
   const $ = (id) => document.getElementById(id);
+  // 枚数の表示（端数は四捨五入、3桁区切り。sign: プラスに + を付ける）
+  const formatMedals = (v, sign) => {
+    const n = Math.round(v);
+    return `${sign && n > 0 ? '+' : ''}${n.toLocaleString('ja-JP')}`;
+  };
   let shownMode = 'oneshot';
   let shownPlay = 'normal'; // STATES のキー
   let lastMedals = null;    // メダル増減の表示用
@@ -213,6 +218,7 @@ Killslot.createView = function createView() {
     Object.keys(STATES).forEach((t) => document.body.classList.toggle(`play-${t}`, key === t));
     document.querySelector('.subtitle').textContent = key === 'oneshot' ? SUBTITLE_ONESHOT : STATES[key][1];
     $('hud').hidden = shownMode !== 'play';
+    if (shownMode !== 'play') document.body.classList.remove('has-balance');
   }
 
   // 残りゲーム数に使う項目（状態ごと）。通常は「―」
@@ -259,6 +265,22 @@ Killslot.createView = function createView() {
     set('hud-medals', num(hud.medals));
     set('hud-games', num(hud.games));
     showDelta(hud.medals);
+    renderBalance(hud);
+  }
+
+  // 収支（投資は 20スロ換算の円）。invested / paidTotal が無い旧 getHud では出さない
+  const YEN_PER_MEDAL = 20;
+  function renderBalance(hud) {
+    const show = Number.isFinite(hud.invested) && Number.isFinite(hud.paidTotal);
+    $('hud-balance').hidden = !show;
+    document.body.classList.toggle('has-balance', show && shownMode === 'play');
+    if (!show) return;
+    const diff = Number.isFinite(hud.diff) ? hud.diff : hud.paidTotal - hud.invested;
+    $('hud-invest').textContent = `${(hud.invested * YEN_PER_MEDAL).toLocaleString('ja-JP')}円`;
+    $('hud-paid').textContent = `${formatMedals(hud.paidTotal)}枚`;
+    const el = $('hud-diff');
+    el.textContent = `${formatMedals(diff, true)}枚`;
+    el.className = diff > 0 ? 'is-plus' : (diff < 0 ? 'is-minus' : '');
   }
 
   // メダルの増減をメダル欄に添える（小役・MISS はこれと短い音だけ）
@@ -578,7 +600,7 @@ Killslot.createView = function createView() {
       cycle: 2, cycleGame: 7, cyclePoint: 240, cyclePointMax: 600, gamesSinceSt: 321, ceilingGames: 996,
       ceilingCycles: 6, czLeft: 5, czLife: 2, bonusLeft: 14, bonusPoint: 450, episodePaid: 90,
       episodePaidMax: 150, stLeft: 18, stPhase: 'kyoto', stTier: null, totalPaid: 1234, memoryLeft: 52,
-      memoryPoint: 60, memoryEpisode: 2, flameLeft: 3, event: null,
+      memoryPoint: 60, memoryEpisode: 2, flameLeft: 3, invested: 1500, paidTotal: 1234, diff: -266, stResult: null, event: null,
     };
     const stateOf = (key) => (key === 'kakusei' ? { state: 'st', stPhase: 'kakusei', stLeft: 3 } : { state: key });
     const eventState = {
@@ -657,6 +679,9 @@ Killslot.createView = function createView() {
     add('HUD こぼし', Object.assign({}, sample, { pushResult: 'miss' }));
     add('HUD 一発勝負', Object.assign({}, sample, { mode: 'oneshot' }));
     add('HUD 旧形式', { mode: 'play', medals: 100, state: 'normal', cycle: 2, cycleGame: 7, event: null });
+    add('HUD 収支 プラス', Object.assign({}, sample, { invested: 800, paidTotal: 2345, diff: 1545 }));
+    add('ST終了 リザルト（+）', Object.assign({}, sample, { state: 'normal', invested: 800, paidTotal: 2345, diff: 1545, stResult: 1320, event: 'stEnd' }));
+    add('ST終了 リザルト（−）', Object.assign({}, sample, { state: 'normal', stResult: -42, event: 'stEnd' }));
     Object.keys(eventState).forEach((name) => {
       add(`event ${name}`, Object.assign({}, sample, stateOf(eventState[name]), { event: name }));
     });
