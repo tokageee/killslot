@@ -70,6 +70,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   let czLeft, czType, czQ;
   let bonusLeft, bonusPoint, bonusStCertain, episodePaid, episodeUnit;
   let stLeft, stTier, payoutAmount, payoutPaid;
+  let holdLeft, icons; // ST演出：ホールド前兆の残りG、対応アイコン（本・出・再）の点灯
   let memoryLeft, memoryPoint, memoryStage, flameLeft;
   let event; // 結果確定時に設定し、次のレバー操作で null に戻す
   let nextHint = null; // ST終了時に決め、次のボーナス／CZ突入まで保持（表示用の示唆）
@@ -175,6 +176,19 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     gamesSinceSt = 0;
     shortened = false;
     event = ev || (tier === 'normal' ? 'stStart' : 'upperStStart');
+    holdLeft = 0;
+    drawIcons(tier);
+  }
+
+  // 対応アイコン（本=BOOK3・出=ATTEND3・再=RETEST3）の点灯をST突入時に抽選
+  // 特待生以上は全点灯、優等生は最低1個、単位STは0個もある
+  function drawIcons(tier) {
+    const keys = ['book', 'attend', 'retest'];
+    icons = { book: false, attend: false, retest: false };
+    if (tier === 'special' || tier === 'ura') { keys.forEach((k) => { icons[k] = true; }); return; }
+    const rate = pc.st.icons.rate[tier === 'normal' ? 'normal' : 'honor'];
+    keys.forEach((k) => { icons[k] = chance(rate, 'icon'); });
+    if (tier !== 'normal' && !keys.some((k) => icons[k])) icons[keys[Math.min(2, Math.floor(rnd('iconPick') * 3))]] = true;
   }
 
   // ST区間の差枚の起点（ST突入ゲームの払い出しまでは含めない）
@@ -312,9 +326,31 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     else enterSt(pickSpecialTier(1));
   }
 
-  function stWinRate(tier) {
-    const c = pc.st.continueRate[tier];
-    return 1 - Math.pow(1 - c, 1 / pc.st.games);
+  // ST中の1ゲームの当選をレバー時点で決める（先バレ flash・揺れ shake を立てるため）。stWin / stHold / flash / shake を draw に入れる
+  const ST_CHANCE = ['BOOK3', 'ATTEND3', 'RETEST3', 'COMPOSITE'];
+  const ICON_OF = { BOOK3: 'book', ATTEND3: 'attend', RETEST3: 'retest' };
+  function decideStGame(d) {
+    const r = d.result;
+    const st = pc.st;
+    const kak = stLeft <= st.kakuseiGames;
+    const isChance = ST_CHANCE.includes(r);
+    d.stWin = false;
+    d.stHold = false;
+    if (r === '777' || r === 'ALLSTAR') {
+      d.stWin = true;
+    } else if (holdLeft > 0) { // ホールド前兆中：チャンス目でボーナス確定
+      d.stWin = isChance;
+    } else if (isChance) {     // チャンス目：即当選、外れたらホールド前兆へ
+      let q = st.chanceWin[stTier];
+      if (r === 'COMPOSITE') q *= cr.composite.stRateMult; // 複合目はボーナス抽選率が2倍
+      else if (icons[ICON_OF[r]]) q *= st.icons.winMult;
+      if (kak) q *= st.kakusei.chanceMult;
+      if (chance(clamp01(q), 'stChance')) d.stWin = true; else d.stHold = true;
+    } else {
+      d.stWin = chance(clamp01(st.baseRate[stTier] * (kak ? st.kakusei.baseMult : 1)), 'stBase');
+    }
+    d.flash = d.stWin && chance(st.flashRate, 'flash');
+    d.shake = isChance || (d.stWin && chance(st.shakeRate, 'shake'));
   }
 
   function decidePayout() {
@@ -325,29 +361,23 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   }
 
   function settleSt(result) {
-    let win = result === '777' || result === 'ALLSTAR';
+    const win = !!(draw && draw.stWin);
     if (result === 'ALLSTAR' && stTier !== 'ura' && chance(cr.allstar.stUpgradeRate, 'allstarUpgrade')) {
       // 格上げ：単位ST・優等生 → 特待生以上（裏もあり）／特待生 → 裏
       stTier = stTier === 'special' ? 'ura' : pickSpecialTier(1, 'allstarTier');
-    }
-    if (!win) {
-      const mult = result === 'COMPOSITE' ? cr.composite.stRateMult : 1; // 複合目はボーナス抽選率が2倍
-      if (stTier === 'normal') {
-        const n = pc.st.normal;
-        win = (isRole(result) && chance(n.chanceWin, 'stChance')) ||
-          (result === 'COMPOSITE' && chance(clamp01(n.chanceWin * mult), 'stChance')) || chance(n.baseRate, 'stBase');
-      } else {
-        win = chance(clamp01(stWinRate(stTier) * mult), 'stWin');
-      }
+      drawIcons(stTier); // 格上げ後のSTに合わせてアイコンを引き直す
     }
     if (win) {
       phase = 'payout';
       bonusLeft = pc.st.payoutGames;
       payoutAmount = decidePayout();
       payoutPaid = 0;
+      holdLeft = 0;
       event = 'stBonus';
       return;
     }
+    if (draw && draw.stHold) { holdLeft = pc.st.hold.games; return; } // ホールド前兆へ（残りGは減らさない）
+    if (holdLeft > 0) { holdLeft--; return; } // 前兆中に引けなければ1G消化、0で通常STへ
     stLeft--;
     if (stLeft > 0) return;
     stLeft = 0;
@@ -440,6 +470,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     draw.pressed = [];
     draw.pushOrder = draw.result === 'BELL' ? drawPushOrder() : null;
     draw.pushResult = null;
+    if (mode === 'play' && phase === 'st') decideStGame(draw);
   }
 
   // 演出用ヒント 0〜3（前兆の強さ）。表示専用で、乱数を消費しない・状態を変えない
@@ -535,6 +566,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       bonusLeft = 0; bonusPoint = 0; bonusStCertain = false;
       episodePaid = 0; episodeUnit = 0;
       stLeft = 0; stTier = null; payoutAmount = 0; payoutPaid = 0;
+      holdLeft = 0; icons = { book: false, attend: false, retest: false };
       memoryLeft = 0; memoryPoint = 0; memoryStage = 0; flameLeft = 0;
       nextHint = null;
       event = null;
@@ -575,6 +607,10 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         stPhase: inSt ? (stLeft <= pc.st.kakuseiGames ? 'kakusei' : 'kyoto') : null,
         stTier: inSt || phase === 'payout' ? stTier : null,
         totalPaid,
+        holdLeft: inSt ? holdLeft : 0, // ホールド前兆の残りG（なければ0）
+        icons: inSt ? { book: icons.book, attend: icons.attend, retest: icons.retest } : { book: false, attend: false, retest: false },
+        flash: draw && draw.flash === true ? true : null, // ボーナス確定ゲームのレバー時点で true（告知率 flashRate）
+        shake: draw && draw.shake === true ? true : null, // チャンス目ゲーム、またはボーナス確定の一部
         invested,
         paidTotal,
         diff: paidTotal - invested,
@@ -679,6 +715,9 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         case 'payout':
           stTier = ['normal', 'honor', 'special', 'ura'].includes(tierOpt) ? tierOpt : 'normal';
           stLeft = Number(o.stLeft) > 0 ? Math.floor(o.stLeft) : pc.st.games;
+          holdLeft = state === 'st' && Number(o.holdLeft) > 0 ? Math.floor(o.holdLeft) : 0;
+          drawIcons(stTier);
+          if (o.icons && typeof o.icons === 'object') ['book', 'attend', 'retest'].forEach((k) => { if (k in o.icons) icons[k] = !!o.icons[k]; });
           if (state === 'st' && o.stPhase === 'kakusei' && !(Number(o.stLeft) > 0)) stLeft = pc.st.kakuseiGames; // 覚醒（残り3G）
           if (state === 'payout') {
             bonusLeft = pc.st.payoutGames;
