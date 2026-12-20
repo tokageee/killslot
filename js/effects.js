@@ -5,7 +5,7 @@
 window.Killslot = window.Killslot || {};
 
 Killslot.effects = (function () {
-  const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail', 'is-book', 'is-attend', 'is-retest', 'is-composite', 'is-bell', 'is-miss', 'is-stbonus', 'is-cyclemiss', 'is-memorystep'];
+  const STATE_CLASSES = ['is-reach', 'is-pass', 'is-fail', 'is-book', 'is-attend', 'is-retest', 'is-composite', 'is-bell', 'is-miss', 'is-stbonus', 'is-cyclemiss', 'is-memorystep', 'is-bellmiss'];
   const CARD_DELAY_MS = 450; // 3 本目の着地を見せてから通知書を出す（ゲームの進行は待たせない）
   const CONFETTI_COUNT = 180;
   const WRITE_START_S = 0.8;  // 講評の自動書記を始める時刻（通知書が出てから。スタンプの後）
@@ -106,6 +106,7 @@ Killslot.effects = (function () {
   // プレミアの通知書を見せてから、状態の出来事（ボーナス突入など）を出すまでの時間
   const PREMIUM_MS = 2600;
   const PETALS = 28;
+  let holdMs = PREMIUM_MS; // 後回しにしている時間（holdSeconds 用）
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let timer = null;
   let holdTimer = null; // プレミアを見せる間、後回しにしている出来事
@@ -170,13 +171,36 @@ Killslot.effects = (function () {
     return !!value;
   }
 
+  // 液晶の文章。場面の大きな数字（.lcd）と同居させるため、文章は専用の span に書く
+  function msgText() {
+    const msg = document.getElementById('message');
+    let span = msg.querySelector('.msg-text');
+    if (!span) {
+      Array.from(msg.childNodes).forEach((n) => { if (n.nodeType === Node.TEXT_NODE) n.remove(); });
+      span = make('span', 'msg-text');
+      msg.prepend(span);
+    }
+    return span;
+  }
+
   function setMessage(text) {
-    document.getElementById('message').textContent = text;
+    msgText().textContent = text;
   }
 
   function setState(cls) {
     document.body.classList.remove(...STATE_CLASSES);
     if (cls) document.body.classList.add(cls);
+  }
+
+  // 出来事を ms だけ後回しにする（次のレバーの clear で取り消される）
+  function hold(ms, fn, name) {
+    clearTimeout(holdTimer);
+    holdMs = ms;
+    holdTimer = setTimeout(() => {
+      holdTimer = null;
+      fn();
+    }, ms);
+    return name === 'freeze' ? 'freeze' : ((TRANSITIONS[name] || NOTICES[name] || {}).sound || null);
   }
 
   function removeResult() {
@@ -348,6 +372,270 @@ Killslot.effects = (function () {
     return fx;
   }
 
+  /* ---------- 状態ごとの場面（回想・焔・卒業）と単発の演出 ---------- */
+
+  const STAGE_MS = 2400;      // 段階アップの表示
+  const PUSH_WAIT_MS = 1800;  // PUSH を押さなくても進むまで
+  const PUCHUN_MS = 2600;     // プチュンの暗転（sound.js の PUCHUN_S と合わせる）
+  const PUCHUN_OPEN_MS = 1600; // 明けのフラッシュと大文字
+  const ORB_MS = 2600;        // 焔の「+NG」
+  const FLASH_GAP_MS = [3500, 8000]; // 焔中のフラッシュの間隔（この範囲でランダム）
+  // 卒業判定の段階（ms）。sound.js の judgeCharge / judgeBurst / judgeWin と合わせる
+  const JUDGE_STEPS = [['dark', 0], ['white', 900], ['color', 1300], ['core', 2300], ['shatter', 3300], ['burst', 3700], ['reveal', 4300]];
+  const JUDGE_MS = { full: 6400, reveal: 3200, lose: 4400 };
+  const JUDGE_COLORS = ['white', 'red', 'gold'];
+  const SNOW = 34;
+
+  let scene = null;    // 'memory' | 'flame' | 'graduation' | null
+  let fxTimers = [];   // 単発の演出のタイマー（clear で止める）
+  let flashTimer = null;
+  let pushWaiting = null; // PUSH 待ちのときの「進める」処理
+
+  function later(ms, fn) {
+    fxTimers.push(setTimeout(fn, ms));
+  }
+
+  function stopFx() {
+    fxTimers.forEach(clearTimeout);
+    fxTimers = [];
+    pushWaiting = null;
+    document.querySelectorAll('.stage-up, .judge, .puchun, .flame-orb, .bell-gain, .flame-flash').forEach((el) => el.remove());
+    document.body.classList.remove('is-puchun', 'is-judging');
+  }
+
+  // 場面の切り替え。kind が同じなら数字だけ書き換える
+  function setScene(kind, info) {
+    const body = document.body;
+    if (kind !== scene) {
+      document.querySelectorAll('.scene-layer').forEach((el) => el.remove());
+      clearTimeout(flashTimer);
+      flashTimer = null;
+      body.classList.remove('scene-memory', 'scene-flame', 'scene-graduation');
+      scene = kind || null;
+      if (scene) body.classList.add(`scene-${scene}`);
+      if (scene === 'memory') {
+        // 色調は下の筐体と混ぜる（mix-blend）ので、粒子とは別の層にする
+        const tint = make('div', 'scene-layer memory-tint');
+        tint.setAttribute('aria-hidden', 'true');
+        body.appendChild(tint);
+        body.appendChild(memoryLayer());
+      }
+      if (scene === 'flame') scheduleFlash();
+    }
+    renderLcd(scene, info);
+  }
+
+  function lcdItem(label, value, unit, cls) {
+    const item = make('div', `lcd-item ${cls}`);
+    if (label) item.appendChild(make('span', 'lcd-label', label));
+    const b = make('b', 'lcd-value', String(value));
+    if (unit) b.appendChild(make('small', '', unit));
+    item.appendChild(b);
+    return item;
+  }
+
+  // 下部液晶の大きな数字。値が無い項目は出さない
+  function renderLcd(kind, info) {
+    const has = Number.isFinite;
+    const items = [];
+    if (kind && info) {
+      if (kind === 'memory') {
+        if (has(info.left)) items.push(lcdItem('LAST', info.final ? '???' : info.left, 'G', 'is-side'));
+        if (has(info.point)) items.push(lcdItem('', info.point, 'pt', 'is-big'));
+      } else if (kind === 'flame') {
+        if (has(info.left)) items.push(lcdItem('LAST', info.left, 'G', 'is-big is-count'));
+      } else if (kind === 'graduation') {
+        if (has(info.left)) items.push(lcdItem('LAST', info.left, 'G', 'is-corner is-tl'));
+        if (has(info.total)) items.push(lcdItem('TOTAL', info.total, '枚', info.last ? 'is-big is-rainbow' : 'is-corner is-tr'));
+        if (has(info.paid) && !info.last) items.push(lcdItem('', info.paid, '枚', 'is-big'));
+      }
+    }
+    const msg = document.getElementById('message');
+    let el = msg.querySelector('.lcd');
+    document.body.classList.toggle('has-lcd', items.length > 0);
+    if (!items.length) {
+      if (el) el.remove();
+      return;
+    }
+    const key = `${kind}:${items.map((i) => i.textContent).join('|')}`;
+    if (el && el.dataset.key === key) return; // 同じ数字なら作り直さない（動きをやり直さない）
+    if (!el) {
+      msgText();
+      el = make('div', 'lcd');
+      el.setAttribute('aria-hidden', 'true');
+      msg.appendChild(el);
+    }
+    el.dataset.key = key;
+    el.className = `lcd lcd-${kind}`;
+    el.replaceChildren(...items);
+  }
+
+  // 校舎回想：セピア〜青の色調と、降る雪・昇る泡
+  function memoryLayer() {
+    const layer = make('div', 'scene-layer memory-layer');
+    layer.setAttribute('aria-hidden', 'true');
+    if (reducedMotion.matches) return layer;
+    for (let i = 0; i < SNOW; i++) {
+      const bubble = i % 3 === 0;
+      const p = make('i', bubble ? 'bubble' : 'snow');
+      p.style.left = `${Math.random() * 100}%`;
+      p.style.animationDelay = `${-Math.random() * 12}s`;
+      p.style.animationDuration = `${(bubble ? 7 : 9) + Math.random() * 6}s`;
+      p.style.setProperty('--size', `${0.6 + Math.random() * (bubble ? 1.8 : 1)}`);
+      p.style.setProperty('--drift', `${Math.random() * 12 - 6}vw`);
+      layer.appendChild(p);
+    }
+    return layer;
+  }
+
+  // 段階アップ：紋章の放射グラデーションの上に「第N段階」＋ホワイトアウト。
+  // judge のときは先に「到達判定」と PUSH を出す（1・2・3 で進む。押さなくても進む）
+  function stageUp(stage, judge) {
+    document.querySelectorAll('.stage-up').forEach((el) => el.remove());
+    const el = make('div', 'stage-up');
+    el.setAttribute('aria-hidden', 'true');
+    const title = make('p', 'stage-up-title');
+    el.appendChild(title);
+    document.body.appendChild(el);
+    const reveal = () => {
+      pushWaiting = null;
+      el.querySelectorAll('.stage-up-push').forEach((p) => p.remove());
+      el.classList.remove('is-push');
+      void el.offsetWidth;
+      el.classList.add('is-reveal');
+      title.textContent = Number.isFinite(stage) && stage > 0 ? `第${stage}段階` : '段階アップ';
+      if (judge) Killslot.sound.play('stageUp'); // 段階アップの音は memoryStep が鳴る。判定の後だけ足す
+      later(STAGE_MS, () => el.remove());
+    };
+    if (!judge) return reveal();
+    el.classList.add('is-push');
+    title.textContent = '到達判定';
+    el.appendChild(make('p', 'stage-up-push', 'PUSH'));
+    pushWaiting = reveal;
+    Killslot.sound.play('push');
+    later(PUSH_WAIT_MS, () => { if (pushWaiting === reveal) reveal(); });
+    return undefined;
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || !pushWaiting) return;
+    const stops = (Killslot.config && Killslot.config.keys && Killslot.config.keys.stop) || ['1', '2', '3'];
+    if (stops.includes(e.key)) pushWaiting();
+  });
+
+  // 焔の突入：球体の光と「+NG」（値が無ければ光だけ）
+  function flameOrb(add) {
+    document.querySelectorAll('.flame-orb').forEach((el) => el.remove());
+    const el = make('div', 'flame-orb');
+    el.setAttribute('aria-hidden', 'true');
+    el.appendChild(make('i', 'flame-orb-ball'));
+    el.appendChild(make('b', 'flame-orb-num', Number.isFinite(add) && add > 0 ? `+${add}G` : '再燃'));
+    document.querySelector('.stage').appendChild(el);
+    Killslot.sound.play('flameAdd');
+    later(ORB_MS, () => el.remove());
+  }
+
+  // 焔中のフラッシュ：ランダムな間隔で、白いフラッシュか破砕風のひび。結果や告知が出ている間は出さない
+  function scheduleFlash() {
+    clearTimeout(flashTimer);
+    const wait = FLASH_GAP_MS[0] + Math.random() * (FLASH_GAP_MS[1] - FLASH_GAP_MS[0]);
+    flashTimer = setTimeout(() => {
+      flameFlash(false);
+      scheduleFlash();
+    }, wait);
+  }
+
+  function flameFlash(force) {
+    const busy = document.querySelector('.report, .freeze, .omen, .stage-up, .judge, .puchun, .flame-orb') ||
+      /is-reach|is-pass|is-fail/.test(document.body.className);
+    if (!force && (busy || reducedMotion.matches)) return;
+    const shatter = Math.random() < 0.5;
+    const el = make('div', `flame-flash ${shatter ? 'is-shatter' : 'is-white'}`);
+    el.setAttribute('aria-hidden', 'true');
+    el.style.setProperty('--x', `${20 + Math.random() * 60}%`);
+    el.style.setProperty('--y', `${20 + Math.random() * 50}%`);
+    el.style.setProperty('--turn', `${Math.random() * 360}deg`);
+    el.addEventListener('animationend', () => el.remove());
+    document.body.appendChild(el);
+    Killslot.sound.play('flameFlash');
+  }
+
+  // プチュン：暗転のあと、フラッシュと大文字で明ける。操作は止めない（止めるのは back の担当）
+  function puchun() {
+    document.querySelectorAll('.puchun').forEach((el) => el.remove());
+    const el = make('div', 'puchun');
+    el.setAttribute('aria-hidden', 'true');
+    el.appendChild(make('p', 'puchun-text', '単位、解放'));
+    document.body.appendChild(el);
+    document.body.classList.add('is-puchun');
+    later(PUCHUN_MS, () => {
+      document.body.classList.remove('is-puchun');
+      el.classList.add('is-open');
+    });
+    later(PUCHUN_MS + PUCHUN_OPEN_MS, () => el.remove());
+  }
+
+  // 卒業判定（ツラヌキ判定）。color: 'white'（既定）| 'red'（期待大）| 'gold'（期待度アップ）
+  // part: 'full'（溜め〜開示）| 'charge'（溜めて青い核で待つ）| 'reveal'（破砕〜開示だけ）
+  // success: false なら青い核のあと不発で消える
+  function judge(opts) {
+    const o = opts || {};
+    const color = JUDGE_COLORS.includes(o.color) ? o.color : 'white';
+    const part = ['charge', 'reveal'].includes(o.part) ? o.part : 'full';
+    const lose = o.success === false;
+    document.querySelectorAll('.judge').forEach((el) => el.remove());
+    const el = make('div', `judge is-${color}`);
+    el.setAttribute('aria-hidden', 'true');
+    el.appendChild(make('i', 'judge-silhouette'));
+    el.appendChild(make('i', 'judge-core'));
+    el.appendChild(make('i', 'judge-shards'));
+    el.appendChild(make('i', 'judge-burst'));
+    el.appendChild(make('p', 'judge-char', '卒'));
+    document.body.appendChild(el);
+    document.body.classList.add('is-judging');
+    const sound = Killslot.sound;
+    const step = (name) => { el.dataset.step = name; };
+    const end = (ms) => later(ms, () => {
+      el.remove();
+      document.body.classList.remove('is-judging');
+    });
+
+    if (part === 'reveal') {
+      const base = JUDGE_STEPS.find(([n]) => n === 'shatter')[1];
+      JUDGE_STEPS.filter(([, ms]) => ms >= base).forEach(([name, ms]) => later(ms - base, () => step(name)));
+      sound.play('judgeBurst');
+      sound.play('judgeWin', (JUDGE_STEPS[6][1] - base) / 1000);
+      end(JUDGE_MS.reveal);
+      return;
+    }
+    const until = lose || part === 'charge' ? 'core' : 'reveal';
+    const last = JUDGE_STEPS.findIndex(([n]) => n === until);
+    JUDGE_STEPS.slice(0, last + 1).forEach(([name, ms]) => later(ms, () => step(name)));
+    sound.play('judgeCharge');
+    if (lose) {
+      later(JUDGE_STEPS[4][1], () => step('fizzle'));
+      sound.play('judgeLose', JUDGE_STEPS[4][1] / 1000);
+      end(JUDGE_MS.lose);
+    } else if (part === 'full') {
+      sound.play('judgeBurst', JUDGE_STEPS[4][1] / 1000);
+      sound.play('judgeWin', JUDGE_STEPS[6][1] / 1000);
+      end(JUDGE_MS.full);
+    }
+    // charge は青い核のまま、judgeSuccess か次のレバーまで待つ
+  }
+
+  // 押し順ベルの結果。ok: 正解（amount 枚）／こぼし
+  function bell(ok, amount) {
+    setMessage(ok ? `ベル！ +${amount}枚` : 'ベル…こぼし');
+    document.body.classList.toggle('is-bellmiss', !ok);
+    if (!ok) return;
+    document.querySelectorAll('.bell-gain').forEach((el) => el.remove());
+    const el = make('p', 'bell-gain', `+${amount}枚`);
+    el.setAttribute('aria-hidden', 'true');
+    el.addEventListener('animationend', () => el.remove());
+    document.querySelector('.deck').appendChild(el);
+  }
+
   return {
     reach() {
       removeResult();
@@ -373,17 +661,26 @@ Killslot.effects = (function () {
     },
     // 遊戯の状態の出来事（result() の直後に呼ばれる）。鳴らす音の名前を返す（無ければ null）
     // from: STボーナス前に表示していた残りゲーム数
-    event(name, hud, stateName, from) {
+    // again: 後回しにした出来事を出し直すとき
+    event(name, hud, stateName, from, again) {
       // プレミアの直後の出来事は、通知書を見せ終えてから出す（次のレバーで取り消される）
       if (current && current.premium) {
-        const sound = this.eventSound(name);
         current = null;
-        holdTimer = setTimeout(() => {
-          holdTimer = null;
-          this.event(name, hud, stateName, from);
-        }, PREMIUM_MS);
-        return sound;
+        return hold(PREMIUM_MS, () => this.event(name, hud, stateName, from), name);
       }
+      // 卒業：判定の演出を見せ終えてから突入の通知書を出す
+      if (name === 'graduationStart' && !again) {
+        if (!document.querySelector('.judge')) judge({ color: hud.judge && hud.judge.color, success: true });
+        return hold(JUDGE_MS.full, () => this.event(name, hud, stateName, from, true), name);
+      }
+      if (name === 'judgeStart' || name === 'judgeSuccess') {
+        if (document.querySelector('.judge')) return null; // hud.judge で再生中
+        const info = hud.judge || {};
+        if (name === 'judgeStart') judge({ color: info.color, success: info.success, part: info.success === undefined ? 'charge' : 'full' });
+        else judge({ color: info.color, success: true, part: 'reveal' });
+        return null;
+      }
+      if (name === 'flameStart') flameOrb(Number.isFinite(hud.flameAdd) ? hud.flameAdd : hud.flameLeft);
       if (name === 'freeze') {
         removeResult();
         setState(null);
@@ -427,6 +724,8 @@ Killslot.effects = (function () {
       removeResult();
       setState(notice.state);
       setMessage(notice.message(hud));
+      // 回想の段階アップ：最初の100pt到達は「到達判定」と PUSH を挟む
+      if (name === 'memoryEpisode') stageUp(hud.memoryEpisode, hud.memoryEpisode === 1);
       // 数字の伸び：フルスペックの hud（totalPaid あり）は実際に増えたときだけ。旧 hud は 15G へのリセットを 0 から見せる
       const full = Number.isFinite(hud.totalPaid);
       if (name === 'stBonus' && Number.isFinite(hud.stLeft) && hud.stLeft > 0 && (!full || from < hud.stLeft)) {
@@ -437,6 +736,7 @@ Killslot.effects = (function () {
     },
     clear() {
       removeResult();
+      stopFx();
       current = null;
       setState(null);
       setCountdown(null);
@@ -454,8 +754,13 @@ Killslot.effects = (function () {
     },
     // 出来事を出すまでの待ち（秒）。プレミアの後回しと、告知の前兆
     holdSeconds() {
-      return holdTimer ? PREMIUM_MS / 1000 : 0;
+      return holdTimer ? holdMs / 1000 : 0;
     },
+    setScene,
+    puchun,
+    judge,
+    flameFlash,
+    bell,
     omenSeconds(name) {
       return Object.prototype.hasOwnProperty.call(OMENS, name) ? OMEN_MS / 1000 : 0;
     },
