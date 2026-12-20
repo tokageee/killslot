@@ -24,6 +24,13 @@
   --aura: rgba(244, 196, 48, 0.35);
   --msg-color: var(--gold-light);
   --msg-glow: rgba(244, 196, 48, 0.7);
+
+  /* 期待度の色段階（どの演出も 青→黄→緑→赤→虹 で統一する） */
+  --lv1: #3d8bff;
+  --lv2: #ffd400;
+  --lv3: #2fc565;
+  --lv4: #ff2a2a;
+  --lv-rainbow: linear-gradient(90deg, #ff4b4b, #ffb300, #fff14a, #3dff8a, #3dc8ff, #8a5cff, #ff4bd2, #ff4b4b);
 }
 
 * { box-sizing: border-box; }
@@ -674,7 +681,7 @@ body.play-czProfessor     { --c1: #c9a27a; --c2: #44291a; --c3: #6b3f24; }
 body.play-bonusRetest     { --c1: #ff8a1f; --c2: #7a1408; --c3: #c43a0e; }
 body.play-bonusEpisode    { --c1: #ff9db8; --c2: #7a1438; --c3: #b8285a; }
 body.play-st              { --c1: #2ee6a0; --c2: #06583f; --c3: #0f8a62; }
-body.play-kakusei         { --c1: #ff3fd2; --c2: #7a0a6a; --c3: #b3129a; }
+body.play-kakusei         { --c1: #ffd24a; --c2: #7a0606; --c3: #c4161c; }
 body.play-stAttack        { --c1: #ff4b3e; --c2: #5c0610; --c3: #a3121f; }
 body.play-memory          { --c1: #f2c99b; --c2: #5a3a22; --c3: #8a5c38; }
 body.play-flame           { --c1: #ff6a00; --c2: #4a0a00; --c3: #9a2200; }
@@ -714,9 +721,9 @@ body.is-countdown #message::before {
   font-size: calc(var(--u) * 8.5);
   line-height: 1;
   color: #fff;
-  text-shadow: 0 0 calc(var(--u) * 3) #ff3fd2;
+  text-shadow: 0 0 calc(var(--u) * 3) #ff2a2a;
   border: calc(var(--u) * 1) double #ffd24a;
-  background: rgba(40, 0, 36, 0.85);
+  background: rgba(48, 0, 0, 0.85);
   animation: count-beat 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
 
@@ -827,9 +834,9 @@ body.mode-play.has-balance .reel { height: calc(var(--u) * 31.5); }
 /* ---------- 示唆の演出 ---------- */
 
 /* hint 1〜3（通常時だけ）：青 → 緑 → 赤〜桜と金。リーチと結果の色は邪魔しない */
-body.hint-1 { --hint: #3d8bff; --hint2: #a9ccff; }
-body.hint-2 { --hint: #2fc565; --hint2: #c9ffd9; }
-body.hint-3 { --hint: #ff2a2a; --hint2: #ffd24a; }
+body.hint-1 { --hint: var(--lv1); --hint2: #a9ccff; }
+body.hint-2 { --hint: var(--lv3); --hint2: #c9ffd9; }
+body.hint-3 { --hint: var(--lv4); --hint2: #ffd24a; }
 body:is(.hint-1, .hint-2, .hint-3):not(.is-reach, .is-pass, .is-fail) { --aura: var(--hint); --bulb-a: var(--hint2); --bulb-b: var(--hint); }
 body.mode-play:is(.hint-1, .hint-2, .hint-3):not(.is-fail) #machine {
   background:
@@ -1774,3 +1781,245 @@ body.is-bellmiss { --msg-color: #a9b6d8; --msg-glow: rgba(120, 140, 190, 0.45); 
 #debug strong { grid-column: 1 / -1; }
 #debug[hidden] { display: none; }
 #debug button { font: inherit; }
+
+/* ---------- ST演出：常時表示・覚醒・ホールド前兆・対応アイコン・上乗せ・先バレ・揺れ・次回予告 ---------- */
+
+/* 期待度の色段階（.lv-1〜.lv-5）。--lv を文字や光に使う。虹は文字をグラデーションで塗る */
+.lv-1 { --lv: var(--lv1); }
+.lv-2 { --lv: var(--lv2); }
+.lv-3 { --lv: var(--lv3); }
+.lv-4 { --lv: var(--lv4); }
+.lv-5 { --lv: #fff; }
+.lcd-item[class*="lv-"] .lcd-value { color: var(--lv); text-shadow: 0 0 calc(var(--u) * 2) var(--lv); }
+.lcd-item.lv-5 .lcd-value,
+.attack-pop.lv-5 .attack-pop-gain {
+  color: transparent;
+  background: var(--lv-rainbow) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: none;
+  filter: drop-shadow(0 0 calc(var(--u) * 1.2) rgba(255, 255, 255, 0.7));
+  animation: lcd-beat 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both, rainbow-run 1.6s linear infinite;
+}
+
+/* 液晶の四隅（ST・覚醒・払い出し決定） */
+.lcd .is-corner { position: absolute; flex-direction: row; align-items: baseline; gap: calc(var(--u) * 0.6); }
+.lcd .is-corner .lcd-label { font-size: calc(var(--u) * 1.5); letter-spacing: 0.1em; }
+.lcd .is-corner .lcd-value { font-size: calc(var(--u) * 2.8); }
+.lcd .is-tl { left: calc(var(--u) * 1.6); top: calc(var(--u) * 0.6); }
+.lcd .is-tr { right: calc(var(--u) * 1.6); top: calc(var(--u) * 0.6); }
+.lcd .is-bl { left: calc(var(--u) * 1.6); bottom: calc(var(--u) * 0.6); }
+.lcd .is-br { right: calc(var(--u) * 1.6); bottom: calc(var(--u) * 0.6); }
+
+/* ST（共闘）：文章は見せたまま、四隅に数字だけ重ねる */
+.lcd-st { z-index: 1; background: none; pointer-events: none; }
+.lcd-st .lcd-value { color: #c9fff0; text-shadow: 0 0 calc(var(--u) * 1) #0f8a62, 0 0 calc(var(--u) * 0.4) #000; }
+.lcd-st .is-tr .lcd-value { color: #fff1a8; }
+
+/* ホールド前兆：残りGが止まって見える（点滅して凍る）＋「前兆」 */
+.lcd .is-hold .lcd-value { color: #bfe7ff !important; text-shadow: 0 0 calc(var(--u) * 1.5) #3dc8ff !important; animation: hold-freeze 0.9s steps(2, jump-none) infinite; }
+.lcd .is-omen {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--u) * 0.4);
+  transform: translateX(-50%);
+}
+.lcd .is-omen .lcd-value {
+  padding: 0 calc(var(--u) * 1.2);
+  font-size: calc(var(--u) * 3.4);
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  color: #fff;
+  background: linear-gradient(90deg, transparent, rgba(61, 200, 255, 0.55), transparent);
+  text-shadow: 0 0 calc(var(--u) * 1.5) #3dc8ff;
+  animation: omen-blink 0.7s ease-in-out infinite;
+}
+body.mode-play.is-hold-st #hud-left { color: #bfe7ff; }
+@keyframes hold-freeze { 0% { opacity: 1; filter: none; } 50% { opacity: 0.75; filter: blur(0.04em); } }
+@keyframes omen-blink { 50% { opacity: 0.35; } }
+
+/* 覚醒：赤金の筐体・液晶。「覚醒」と LAST を大きく */
+body.scene-awake.mode-play { --c1: #ffd24a; --c2: #7a0606; --c3: #c4161c; --aura: rgba(255, 60, 30, 0.6); --bulb-a: #ffd24a; --bulb-b: #ff2a2a; --bulb-speed: 0.35s; }
+body.scene-awake.mode-play #machine { animation: awake-pulse 0.9s ease-in-out infinite; }
+body.scene-awake.mode-play::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(200, 20, 10, 0.45) 80%, rgba(255, 190, 40, 0.35) 100%);
+  animation: awake-vignette 0.9s ease-in-out infinite;
+}
+.lcd-awake { background: radial-gradient(ellipse at 50% 120%, #ff7a00, #9a0a0a 45%, #2a0000 80%); justify-content: center; gap: calc(var(--u) * 5); }
+.lcd-awake .is-awake-mark .lcd-value {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: calc(var(--u) * 7.5);
+  color: #ffe27a;
+  -webkit-text-stroke: calc(var(--u) * 0.25) #5a0000;
+  paint-order: stroke fill;
+  text-shadow: 0 0 calc(var(--u) * 3) #ffb300;
+  animation: awake-mark 0.9s ease-in-out infinite;
+}
+.lcd-awake .is-count { flex-direction: row; align-items: baseline; gap: calc(var(--u) * 1.5); }
+.lcd-awake .is-count .lcd-label { font-size: calc(var(--u) * 3.4); color: #ffd24a; }
+.lcd-awake .is-count .lcd-value { font-size: calc(var(--u) * 12); color: #fff; -webkit-text-stroke: calc(var(--u) * 0.3) #7a0000; paint-order: stroke fill; text-shadow: 0 0 calc(var(--u) * 3) #ff2a2a; }
+.lcd-awake .is-corner .lcd-value { color: #ffe27a; }
+@keyframes awake-pulse {
+  0%, 100% { box-shadow: 0 0 calc(var(--u) * 5) rgba(255, 60, 30, 0.5), inset 0 0 0 calc(var(--u) * 0.5) #000; }
+  20% { box-shadow: 0 0 calc(var(--u) * 12) rgba(255, 190, 40, 0.9), inset 0 0 0 calc(var(--u) * 0.5) #000; }
+}
+@keyframes awake-vignette { 0%, 100% { opacity: 0.6; } 20% { opacity: 1; } }
+@keyframes awake-mark { 0%, 100% { transform: scale(1); } 20% { transform: scale(1.12); } }
+
+/* 払い出し決定パート：上乗せ枚数を巨大に */
+.lcd-attack { background: radial-gradient(ellipse at 50% 50%, #5c0610, #120102 85%); }
+.lcd-attack .is-corner .lcd-value { color: #ffd0c8; }
+.lcd-attack .is-gain { flex-direction: row; align-items: baseline; gap: calc(var(--u) * 1.5); }
+.lcd-attack .is-gain .lcd-label { font-size: calc(var(--u) * 2.6); color: #fff; }
+.lcd-attack .is-gain .lcd-value { font-size: calc(var(--u) * 12); -webkit-text-stroke: calc(var(--u) * 0.25) #000; paint-order: stroke fill; }
+.lcd-attack .is-title .lcd-value { font-family: "Hiragino Sans", system-ui, sans-serif; font-size: calc(var(--u) * 6.5); color: #fff1a8; text-shadow: 0 0 calc(var(--u) * 3) #ff4b3e; }
+.attack-pop {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  place-content: center;
+  gap: calc(var(--u) * 1);
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.2) 70%);
+  animation: attack-pop 2.2s ease-out both;
+}
+.attack-pop p { margin: 0; line-height: 1; font-weight: 900; }
+.attack-pop-gain {
+  font-family: Impact, "Arial Black", system-ui, sans-serif;
+  font-size: calc(var(--u) * 15);
+  color: var(--lv);
+  -webkit-text-stroke: calc(var(--u) * 0.3) #000;
+  paint-order: stroke fill;
+  text-shadow: 0 0 calc(var(--u) * 3) var(--lv);
+}
+.attack-pop-total { font-size: calc(var(--u) * 3.6); color: #fff; text-shadow: 0 0 calc(var(--u) * 1) #000; }
+@keyframes attack-pop { 0% { opacity: 0; transform: scale(1.6); } 12% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* 対応アイコン（本・出・再）：操作説明の位置に出す。点灯で光り、全点灯で虹色 */
+.st-icons {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--u) * 3);
+  margin: calc(var(--u) * 0.6) 0 0;
+}
+.st-icons[hidden] { display: none; }
+body.has-icons .help { display: none; }
+.st-icons span {
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 4.4);
+  height: calc(var(--u) * 4.4);
+  font-size: calc(var(--u) * 2.6);
+  font-weight: 900;
+  line-height: 1;
+  color: #59606b;
+  border: calc(var(--u) * 0.35) solid #3a3f47;
+  border-radius: 50%;
+  background: #0b0d12;
+  transition: color 0.2s, border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+.st-icons span.is-on {
+  color: #fff;
+  border-color: #ffd24a;
+  background: radial-gradient(circle at 50% 35%, #ffb300, #a3121f);
+  box-shadow: 0 0 calc(var(--u) * 2) #ffd24a;
+  animation: icon-on 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both, icon-glow 1.2s ease-in-out 0.5s infinite;
+}
+.st-icons.is-full span.is-on {
+  border-color: #fff;
+  background: var(--lv-rainbow) 0 0 / 300% 100%;
+  box-shadow: 0 0 calc(var(--u) * 2.5) #fff;
+  animation: icon-on 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both, rainbow-run 1.2s linear infinite;
+}
+@keyframes icon-on { from { transform: scale(1.8); } to { transform: scale(1); } }
+@keyframes icon-glow { 50% { box-shadow: 0 0 calc(var(--u) * 0.8) #ffd24a; } }
+
+/* 先バレ：画面全体のフラッシュと筐体の縁の発光 */
+.st-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 13;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%, #fff, rgba(255, 241, 168, 0.85) 40%, rgba(255, 210, 74, 0) 80%);
+  animation: st-flash 0.75s linear both;
+}
+#machine.is-st-flash { box-shadow: 0 0 calc(var(--u) * 14) #fff, 0 0 calc(var(--u) * 6) #ffd24a, inset 0 0 0 calc(var(--u) * 0.5) #000; }
+@keyframes st-flash { 0% { opacity: 1; } 15% { opacity: 0.1; } 30% { opacity: 0.95; } 45% { opacity: 0.1; } 60% { opacity: 0.8; } 100% { opacity: 0; } }
+
+/* 復活カットイン：斜めの帯に巨大な「復活」 */
+.revive {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  display: grid;
+  place-content: center;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.6);
+  animation: revive-fade 2.6s ease-in-out both;
+}
+.revive-slash {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: 50%;
+  height: 34vh;
+  transform: translateY(-50%) rotate(-8deg);
+  background: linear-gradient(180deg, #ffd24a 0 3%, #c4161c 3% 97%, #ffd24a 97%);
+  box-shadow: 0 0 6vh rgba(255, 60, 30, 0.8);
+  animation: revive-slash 0.35s cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+.revive p { position: relative; margin: 0; line-height: 1; text-align: center; font-weight: 900; }
+.revive-sub { font-size: 4.5vh; letter-spacing: 0.4em; text-indent: 0.4em; color: #fff; text-shadow: 0 0 1vh #000; animation: revive-in 0.4s 0.2s both; }
+.revive-text {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: 22vh;
+  color: #fff6c8;
+  -webkit-text-stroke: 0.6vh #3a0000;
+  paint-order: stroke fill;
+  text-shadow: 0 0 4vh #ffb300, 0 0 1vh #fff;
+  animation: revive-in 0.5s 0.25s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes revive-fade { 0% { opacity: 0; } 8% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes revive-slash { from { transform: translate(-110%, -50%) rotate(-8deg); } to { transform: translate(0, -50%) rotate(-8deg); } }
+@keyframes revive-in { from { opacity: 0; transform: scale(2.4); } to { opacity: 1; transform: scale(1); } }
+
+/* ST終了：白画面の次回予告 */
+.next-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 33;
+  display: grid;
+  place-content: center;
+  gap: 2vh;
+  pointer-events: none;
+  text-align: center;
+  color: #111;
+  background: #fff;
+  animation: preview-fade 3.4s ease-in-out both;
+}
+.next-preview p { margin: 0; line-height: 1.1; }
+.next-preview-head { font-size: 3.6vh; letter-spacing: 0.6em; text-indent: 0.6em; font-weight: 700; color: #555; }
+.next-preview-title { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: min(7vh, 8vw); white-space: nowrap; font-weight: 900; animation: preview-title 3.4s ease-out both; }
+.next-preview-stats { font-size: 3vh; font-weight: 700; color: #a3121f; letter-spacing: 0.1em; }
+@keyframes preview-fade { 0% { opacity: 0; } 12% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes preview-title { from { letter-spacing: 0.3em; opacity: 0; } 30% { opacity: 1; } to { letter-spacing: 0.08em; } }
+
+/* 先バレの設定（オート停止の設定の上に出す） */
+.st-opt { bottom: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lcd .is-hold .lcd-value, .lcd .is-omen .lcd-value,
+  body.scene-awake.mode-play #machine, body.scene-awake.mode-play::after,
+  .lcd-awake .is-awake-mark .lcd-value,
+  .st-icons span.is-on, .st-icons.is-full span.is-on,
+  .lcd-item.lv-5 .lcd-value, .attack-pop.lv-5 .attack-pop-gain,
+  .revive *, .next-preview-title { animation: none !important; }
+  .st-flash { animation: flash-white 0.6s ease-out both; }
+}

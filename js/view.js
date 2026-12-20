@@ -198,7 +198,6 @@ Killslot.createView = function createView() {
   let handledEvent = null;  // 同じ出来事で通知書を二重に出さないための目印
   let noticeTimer = null;
   let reaching = false;     // showReach の後、最後の1本だけ滑らせる
-  let holdCount = false;    // reset と同じ処理内の showHud ではカウントダウンを出し直さない
   let demoTimers = [];      // ?debug の通し再生
 
   // 知らない state は通常として扱う（旧 getHud の 'bonus' / 'st' も読み替える）
@@ -243,7 +242,8 @@ Killslot.createView = function createView() {
     $('hud-state').classList.toggle('is-long', STATES[shownPlay][0].length > 9);
     // ライフは残りGと違うときだけ添える
     const life = /^cz/.test(shownPlay) && has(hud.czLife) && hud.czLife !== hud.czLeft;
-    set('hud-left', num(leftOf(hud), 'G') + (life ? `・ライフ${hud.czLife}` : ''));
+    const left = holdFrozen !== null && ST_STATES.includes(shownPlay) ? holdFrozen : leftOf(hud); // ホールド中は止めて見せる
+    set('hud-left', num(left, 'G') + (life ? `・ライフ${hud.czLife}` : ''));
     // game.js は対象外の項目を 0 で返すので、その状態で意味がある項目だけ出す
     const cycling = has(hud.cycle) && hud.cycle > 0;
     const counting = shownPlay === 'normal' || /^cz/.test(shownPlay);
@@ -311,6 +311,162 @@ Killslot.createView = function createView() {
     sound.bgm(level);
   }
 
+  /* ---------- ST演出（連数・ホールド前兆・対応アイコン・上乗せ・先バレ・揺れ・次回予告） ---------- */
+  // holdLeft / icons / flash / shake / stChain / stRate / stTotal は任意。無い getHud でも壊れないようにする
+
+  const ST_STATES = ['st', 'kakusei', 'stHonor', 'stSpecial', 'stUra'];
+  const NORMAL_ST_RATE = 0.76; // 単位ST（通常）の継続率の目安。config.js の st.normal のコメントと同じ値
+  const ICON_KEYS = ['book', 'attend', 'retest']; // 本・出・再
+  const NEXT_TITLES = ['単位、ふたたび', '再履修の朝', 'あの講義室で', '期末は終わらない', '最後の出席'];
+  const FLASH_KEY = 'killslot:stFlash:v1'; // 先バレ（筐体フラッシュ）の ON/OFF
+  let chain = 0;          // 今回のSTの連数（getHud に stChain が無いときは view で数える）
+  let chainBase = 0;      // ST突入時の出枚数（TOTAL の基準）
+  let chainKey = null;    // stBonus を二重に数えない目印
+  let lastChain = null;   // { chain, total }。ST終了の次回予告で使う
+  let holdFrozen = null;  // ホールド中に止めて見せる残りG（ホールド中でなければ null）
+  let prevStLeft = null;  // ホールド直前の残りG
+  let reviveKey = null;   // ホールドからの確定（復活カットイン）を出す出来事
+  let attackPaid = 0;     // 払い出し決定パートの、前回までに見た払い出し
+  let attackGain = null;  // 直近1Gの上乗せ枚数
+  let attackSeq = 0;      // 同じ枚数が続いても数字を出し直すための番号
+  let attackLeft = null;  // 払い出し決定パートの残りG（最終Gの見分け）
+  let spinFx = { flash: false, shake: false, stops: 0 }; // この回転の先バレ・揺れ
+
+  function loadFlashOn() {
+    try { return window.localStorage.getItem(FLASH_KEY) !== '0'; } catch (e) { return true; }
+  }
+  let flashOn = loadFlashOn();
+
+  // 期待度の色段階（1:青 2:黄 3:緑 4:赤 5:虹）。継続率で分ける
+  function rateLevel(rate) {
+    return [0.8, 0.85, 0.9, 0.95].filter((t) => rate >= t).length + 1;
+  }
+
+  // 継続率（0〜1）。getHud の stRate を優先し、無ければ config の継続率
+  function stRate(hud) {
+    if (Number.isFinite(hud.stRate)) return hud.stRate > 1 ? hud.stRate / 100 : hud.stRate;
+    const tier = hud.stTier || 'normal';
+    const rate = Killslot.config?.play?.st?.continueRate?.[tier];
+    if (Number.isFinite(rate)) return rate;
+    return tier === 'normal' ? NORMAL_ST_RATE : null;
+  }
+
+  // 上乗せ枚数の色段階。config の払い出し枚数を1Gぶんに割った段階と比べ、最大以上は虹
+  function attackLevel(gain) {
+    const st = Killslot.config?.play?.st;
+    const games = st?.payoutGames || 4;
+    const steps = (st?.payoutValues || []).map(([v]) => v / games);
+    if (!steps.length) return 1;
+    if (gain >= steps[steps.length - 1]) return 5;
+    return Math.min(4, Math.max(1, steps.filter((v) => gain >= v).length));
+  }
+
+  const paidOf = (hud) => {
+    if (Number.isFinite(hud.paidTotal)) return hud.paidTotal;
+    return Number.isFinite(hud.totalPaid) ? hud.totalPaid : null;
+  };
+
+  // 連数と TOTAL。ST系と払い出し決定パートの間だけ数え、抜けたら 0 に戻す（lastChain は次回予告用に残す）
+  function trackChain(hud) {
+    const inChain = hud.mode === 'play' && (ST_STATES.includes(shownPlay) || shownPlay === 'stAttack');
+    if (!inChain) {
+      chain = 0;
+      return;
+    }
+    const paid = paidOf(hud);
+    if (!chain) {
+      chain = 1;
+      chainBase = paid === null ? 0 : paid;
+    }
+    const key = `${hud.games}:${hud.event}`;
+    if (hud.event === 'stBonus' && key !== chainKey) {
+      chainKey = key;
+      chain += 1;
+    }
+    const total = Number.isFinite(hud.stTotal) ? hud.stTotal : (paid === null ? null : paid - chainBase);
+    lastChain = { chain: Number.isFinite(hud.stChain) ? hud.stChain : chain, total };
+  }
+
+  // ホールド前兆：holdLeft > 0 の間は残りGを止めて見せる。ホールド中か、明けたところなら true
+  function trackHold(hud) {
+    const holding = hud.mode === 'play' && Number.isFinite(hud.holdLeft) && hud.holdLeft > 0;
+    const was = holdFrozen !== null;
+    if (holding && !was) holdFrozen = Number.isFinite(prevStLeft) ? prevStLeft : (Number.isFinite(hud.stLeft) ? hud.stLeft : 0);
+    if (!holding) {
+      holdFrozen = null;
+      prevStLeft = Number.isFinite(hud.stLeft) && hud.stLeft > 0 ? hud.stLeft : null;
+    }
+    return holding || was;
+  }
+
+  // 払い出し決定パートの毎Gの上乗せ（episodePaid の増分）
+  function trackAttack(hud) {
+    const inAttack = hud.mode === 'play' && shownPlay === 'stAttack' && Number.isFinite(hud.episodePaid);
+    if (!inAttack) {
+      // 最終Gは払い出しと同時にSTへ戻り episodePaid が消えるので、直前と同じ枚数で見せる（毎G同じ枚数を払う）
+      if (attackGain !== null && attackLeft === 1 && ST_STATES.includes(shownPlay)) {
+        const lv = attackLevel(attackGain);
+        effects.attackPop({ gain: attackGain, lv, total: attackPaid + attackGain });
+        sound.play(lv >= 5 ? 'attackMax' : 'attackUp');
+      }
+      attackPaid = 0;
+      attackGain = null;
+      attackLeft = null;
+      return;
+    }
+    if (hud.episodePaid < attackPaid) attackPaid = 0;
+    if (hud.episodePaid > attackPaid) {
+      attackGain = Math.round(hud.episodePaid - attackPaid);
+      attackSeq += 1;
+      sound.play(attackLevel(attackGain) >= 5 ? 'attackMax' : 'attackUp');
+    }
+    attackPaid = hud.episodePaid;
+    attackLeft = hud.bonusLeft;
+  }
+
+  // 対応アイコン（本・出・再）。icons は [真偽×3] / ['BOOK', ...] / { book: true, ... } / 点灯数 のどれでもよい。
+  // ST系と払い出し決定パートで、getHud に icons があるときだけ出す
+  function iconsOf(hud) {
+    if (!hud || !('icons' in hud) || !(ST_STATES.includes(shownPlay) || shownPlay === 'stAttack')) return null;
+    const v = hud.icons;
+    if (Number.isFinite(v)) return ICON_KEYS.map((k, i) => i < v);
+    if (Array.isArray(v)) {
+      if (v.length && v.every((x) => typeof x === 'string')) {
+        const names = v.map((x) => x.toLowerCase().replace(/3$/, ''));
+        return ICON_KEYS.map((k) => names.includes(k));
+      }
+      return ICON_KEYS.map((k, i) => !!v[i]);
+    }
+    if (v && typeof v === 'object') return ICON_KEYS.map((k) => !!(v[k] || v[k.toUpperCase()] || v[`${k.toUpperCase()}3`]));
+    return ICON_KEYS.map(() => false);
+  }
+
+  // 先バレ：レバー時か最後の停止時のどちらかで筐体フラッシュ（設定で OFF にできる）
+  function prepareSpinFx(hud) {
+    const play = !!hud && hud.mode === 'play';
+    spinFx = { flash: play && hud.flash === true && flashOn, shake: play && hud.shake === true, stops: 0 };
+    if (spinFx.flash && Math.random() < 0.5) {
+      spinFx.flash = false;
+      effects.stFlash();
+    }
+  }
+
+  // 次回予告の題（桜の示唆があれば桜）
+  function nextTitle(hud) {
+    if (hud.nextHint === 'sakura') return '桜の約束';
+    return NEXT_TITLES[Math.floor(Math.random() * NEXT_TITLES.length)];
+  }
+
+  const flashBox = document.getElementById('st-flash');
+  if (flashBox) {
+    flashBox.checked = flashOn;
+    flashBox.addEventListener('change', () => {
+      flashOn = flashBox.checked;
+      try { window.localStorage.setItem(FLASH_KEY, flashOn ? '1' : '0'); } catch (e) { /* 保存できなくても動かす */ }
+      flashBox.blur();
+    });
+  }
+
   // 回想・焔・卒業の場面（液晶の大きな数字、粒子、LED柱、持続音）。hud だけで決める
   function renderScene(hud) {
     const state = hud && hud.mode === 'play' ? playStateOf(hud) : null;
@@ -326,9 +482,27 @@ Killslot.createView = function createView() {
     } else if (state === 'bonusGraduation') {
       kind = 'graduation';
       info = { left: hud.bonusLeft, total: hud.totalPaid, paid: hud.episodePaid, last: hud.bonusLeft === 1 };
+    } else if (ST_STATES.includes(state)) {
+      // ST中：LAST・連数・TOTAL・継続率を常時表示。残り3G以下は覚醒（赤金・LAST を大きく・心拍）
+      const awakeGames = Killslot.config?.play?.st?.kakuseiGames ?? 3;
+      const awake = hud.stPhase === 'kakusei' || (Number.isFinite(hud.stLeft) && hud.stLeft >= 1 && hud.stLeft <= awakeGames);
+      const rate = stRate(hud);
+      kind = awake ? 'awake' : 'st';
+      info = {
+        left: holdFrozen !== null ? holdFrozen : hud.stLeft, hold: holdFrozen !== null,
+        chain: lastChain ? lastChain.chain : null, total: lastChain ? lastChain.total : null,
+        rate: rate === null ? null : Math.round(rate * 100), rateLv: rate === null ? 0 : rateLevel(rate),
+      };
+    } else if (state === 'stAttack') {
+      // 払い出し決定パート：毎Gの上乗せ枚数を大きく（最大はレインボー）
+      kind = 'attack';
+      info = { left: hud.bonusLeft, total: hud.episodePaid, gain: attackGain, lv: attackGain === null ? 0 : attackLevel(attackGain), seq: attackSeq };
     }
     effects.setScene(kind, info);
-    sound.ambient(kind === 'memory' || kind === 'flame' ? kind : null);
+    let ambient = null;
+    if (kind === 'memory' || kind === 'flame') ambient = kind;
+    if (kind === 'awake') ambient = 'heartbeat';
+    sound.ambient(ambient);
   }
 
   // 卒業判定：hud.judge = { color, success } が来た回に1回だけ再生する
@@ -363,6 +537,15 @@ Killslot.createView = function createView() {
     if (key === handledEvent) return;
     handledEvent = key;
     const name = effects.event(hud.event, hud, STATES[playStateOf(hud)][0], from);
+    if (reviveKey === key) {
+      reviveKey = null;
+      effects.revive();
+      sound.play('revive');
+    }
+    if (hud.event === 'stEnd') {
+      effects.nextPreview(Object.assign({ title: nextTitle(hud) }, lastChain || {}));
+      lastChain = null;
+    }
     if (!name) return;
     const omen = effects.omenSeconds(hud.event); // 告知の前兆があるときは、そのぶん遅らせて鳴らす
     const hold = effects.holdSeconds();
@@ -376,15 +559,17 @@ Killslot.createView = function createView() {
     if (!hud) return;
     shownPlay = playStateOf(hud);
     applyMode(hud.mode);
+    trackChain(hud);
+    if (trackHold(hud) && hud.event === 'stBonus') reviveKey = `${hud.games}:${hud.event}`;
+    trackAttack(hud);
+    document.body.classList.toggle('is-hold-st', holdFrozen !== null);
     if (shownMode === 'play') renderHud(hud);
     renderSetting(hud);
     renderAmbient(hud);
     renderPush(hud);
-    // ST残り3G以下（覚醒）は「3→2→1」を液晶に出す
-    // 上位STは表示キーが 'kakusei' にならないので、stPhase で判定する（stPhase は ST 中だけ入る）
-    const counting = shownMode === 'play' && hud.stPhase === 'kakusei' && hud.stLeft >= 1 && hud.stLeft <= 3;
-    if (!counting) effects.setCountdown(null);
-    else if (!holdCount && effects.setCountdown(hud.stLeft) && syncRetest) sound.play('count');
+    // ST残り3G以下（覚醒）は、液晶の「覚醒」と LAST G数・心拍で見せる（renderScene）
+    effects.setCountdown(null);
+    effects.setIcons(shownMode === 'play' ? iconsOf(hud) : null);
     if (syncRetest && 'retestBonus' in hud) {
       effects.setRetest(shownMode === 'play' && !!hud.retestBonus);
     }
@@ -499,7 +684,6 @@ Killslot.createView = function createView() {
 
   function runDemo(view, name) {
     view.reset();
-    holdCount = false;
     if (['slide', 'pass', 'fail', 'nav', 'navMiss', 'puchun'].includes(name)) view.startSpin();
     demoTimers = DEMOS[name](view).map(([ms, fn]) => setTimeout(fn, ms));
   }
@@ -516,7 +700,6 @@ Killslot.createView = function createView() {
     // 3 本とも回転を始める（回転音も鳴らす）
     startSpin() {
       reaching = false;
-      holdCount = false;
       effects.clear();
       if (carryRetest) effects.setRetest(true);
       carryRetest = false;
@@ -533,6 +716,7 @@ Killslot.createView = function createView() {
       setOrder(now ? parseOrder(now.pushOrder) : null);
       // プチュン：back がレバーの時点で freeze: true を渡した回だけ（77落単の回は back が渡さない）
       if (now && now.mode === 'play' && now.freeze === true) puchun();
+      prepareSpinFx(now);
     },
 
     // index 番目（0〜2）のリールを symbol で止める
@@ -543,6 +727,13 @@ Killslot.createView = function createView() {
       renderNav();
       reaching = false;
       sound.play(slid ? 'slide' : 'stop');
+      // 先バレ（最後の停止時）と揺れ示唆
+      spinFx.stops += 1;
+      if (spinFx.flash && spinFx.stops === 3) {
+        spinFx.flash = false;
+        effects.stFlash();
+      }
+      if (spinFx.shake) effects.stShake(spinFx.stops === 3);
     },
 
     // 2 つ目まで 7 が揃ったらリーチ演出
@@ -568,8 +759,7 @@ Killslot.createView = function createView() {
     reset() {
       clearDemo();
       reaching = false;
-      holdCount = true;
-      queueMicrotask(() => { holdCount = false; });
+      spinFx = { flash: false, shake: false, stops: 0 };
       sound.stopAll();
       handledEvent = null;
       carryRetest = effects.isRetest();
@@ -685,5 +875,78 @@ Killslot.createView = function createView() {
     Object.keys(eventState).forEach((name) => {
       add(`event ${name}`, Object.assign({}, sample, stateOf(eventState[name]), { event: name }));
     });
+    addStDebug();
+  }
+
+  // ?debug：ST演出の確認ボタン（サンプル表示と通し再生）
+  function addStDebug() {
+    let n = 5000;
+    const panel = document.getElementById('debug');
+    const before = panel.querySelector('[data-call="reset"]');
+    const st = {
+      mode: 'play', medals: 300, retestBonus: false, state: 'st', stLeft: 18, stPhase: 'kyoto', stTier: 'normal',
+      bonusLeft: 0, episodePaid: 0, totalPaid: 640, invested: 1500, paidTotal: 2140, diff: 640, holdLeft: 0,
+      icons: [true, false, false], flash: false, shake: false, event: null,
+    };
+    const hud = (extra) => { n += 1; return Object.assign({}, st, { games: n }, extra); };
+    const button = (label, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', fn);
+      panel.insertBefore(b, before);
+    };
+    // steps: [ms, getHud の差分]。reset してから順に showHud する
+    const play = (steps) => {
+      view.reset();
+      chain = 0; // 前の確認の連数を持ち越さない
+      lastChain = null;
+      demoTimers = steps.map(([ms, extra]) => setTimeout(() => view.showHud(hud(extra)), ms));
+    };
+    const show = (extra) => () => play([[0, extra]]);
+
+    button('ST 常時表示（LAST・連・TOTAL・継続率）', show({}));
+    button('ST アイコン 本・出', show({ icons: [true, true, false] }));
+    button('ST アイコン 全点灯（虹）', show({ icons: ['BOOK', 'ATTEND', 'RETEST'] }));
+    button('ST 覚醒 3→2→1（赤金・心拍）', () => play([3, 2, 1].map((left, i) => [i * 1400, { stLeft: left, stPhase: 'kakusei' }])));
+    button('ST 特待生（継続率89%）', show({ state: 'stSpecial', stTier: 'special' }));
+    button('ST 裏・特待生（継続率96%）', show({ state: 'stUra', stTier: 'ura' }));
+    button('ST ホールド前兆', () => play([[0, { stLeft: 9 }], [900, { stLeft: 8, holdLeft: 3 }], [2100, { stLeft: 7, holdLeft: 2 }]]));
+    button('ST ホールド→復活（通し）', () => play([
+      [0, { stLeft: 9 }], [900, { stLeft: 8, holdLeft: 3 }], [2100, { stLeft: 7, holdLeft: 2 }], [3300, { stLeft: 6, holdLeft: 1 }],
+      [4500, { state: 'stAttack', stLeft: 6, bonusLeft: 4, holdLeft: 0, event: 'stBonus' }],
+    ]));
+    // 払い出し決定パート：毎G 55 枚（4G目は ST へ戻るのと同時に払う）
+    const attack = (per) => () => play([
+      [0, { stLeft: 10 }],
+      [300, { state: 'stAttack', stLeft: 10, bonusLeft: 4, event: 'stBonus' }],
+      [1600, { state: 'stAttack', bonusLeft: 3, episodePaid: per }],
+      [3000, { state: 'stAttack', bonusLeft: 2, episodePaid: per * 2 }],
+      [4400, { state: 'stAttack', bonusLeft: 1, episodePaid: per * 3 }],
+      [5800, { state: 'st', stLeft: 25 }],
+    ]);
+    button('アタック 上乗せ 55枚/G（通し）', attack(55));
+    button('アタック 最大 70枚/G（虹）', attack(70));
+    button('アタック 昇格 250枚/G（虹）', attack(250));
+    // 先バレと揺れ：リールを回して止める（getHud の flash / shake の代わりに直接立てる）
+    const spin = (fx) => () => {
+      view.reset();
+      view.startSpin();
+      spinFx = Object.assign({ flash: false, shake: false, stops: 0 }, fx);
+      if (fx.lever) {
+        spinFx.flash = false;
+        effects.stFlash();
+      }
+      demoTimers = [[700, 0], [1300, 1], [1900, 2]].map(([ms, i]) => setTimeout(() => view.stopReel(i, '7'), ms));
+    };
+    button('先バレ（レバー時）', spin({ flash: true, lever: true }));
+    button('先バレ（停止時）', spin({ flash: true }));
+    button('揺れ示唆（停止ごと）', spin({ shake: true }));
+    button('ST終了 次回予告', () => play([
+      [0, { stLeft: 2, stPhase: 'kakusei', paidTotal: 1500 }],
+      [600, { stLeft: 1, stPhase: 'kakusei', paidTotal: 2140, event: 'stBonus' }],
+      [1200, { state: 'normal', stLeft: 0, stPhase: null, stResult: 640, event: 'stEnd' }],
+    ]));
   }
 };
