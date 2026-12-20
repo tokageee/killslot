@@ -88,7 +88,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   }
 
   // 払い出し：設定ごとの payoutScale を掛け、端数は繰り越す
-  function pay(amount, unscaled) { // unscaled: 係数を掛けない（ベルは表示どおりの枚数）
+  function pay(amount, unscaled) { // unscaled: 係数を掛けない（ベル・払い出し決定パートは表示どおりの枚数）
     const scaled = amount * (unscaled ? 1 : cal.payoutScale[si()]) + payCarry;
     const whole = Math.floor(scaled + 1e-9);
     payCarry = scaled - whole;
@@ -356,7 +356,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   function settlePayout() {
     bonusLeft--;
     const chunk = bonusLeft > 0 ? payoutAmount / pc.st.payoutGames : payoutAmount - payoutPaid;
-    pay(chunk);
+    pay(chunk, true); // 払い出し決定パートは表示どおりの枚数（payoutScale を掛けない）
     payoutPaid += chunk;
     if (bonusLeft > 0) return;
     phase = 'st';

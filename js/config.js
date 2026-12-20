@@ -19,13 +19,13 @@ Killslot.config = {
     startMedals: 100,   // 最初のメダル枚数
     bet: 3,             // 1回のレバーで引く枚数（RETEST3 の次回はリプレイで引かない）
     refillMedals: 100,  // メダルが bet 未満のときの補充枚数
-    payouts: { '777': 30, BOOK3: 9, ATTEND3: 6, ALLSTAR: 30, BELL: 10 }, // 小役の配当枚数（デモの777含む。77BAR・MISS・RETEST3・COMPOSITE はなし）
+    payouts: { '777': 30, BOOK3: 9, ATTEND3: 6, ALLSTAR: 30, BELL: 13 }, // 小役の配当枚数（デモの777含む。77BAR・MISS・RETEST3・COMPOSITE はなし）
 
     // 小役（チャンス目）の成立確率。残りは MISS。77BAR・777 は自然には出ない（デモ P/F 用）
     roles: {
-      normal: { BOOK3: 1 / 38.9, ATTEND3: 1 / 38.9, RETEST3: 1 / 77.7, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281, BELL: 1 / 7.3 }, // 通常・CZ・ボーナス・回想など
-      st: { BOOK3: 0.4 / 9.9, ATTEND3: 0.4 / 9.9, RETEST3: 0.2 / 9.9, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281, BELL: 1 / 7.3 },   // ST中：BOOK3+ATTEND3+RETEST3 で約1/9.9
-      flame: { BOOK3: 0.4 / 3, ATTEND3: 0.4 / 3, RETEST3: 0.2 / 3, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281, BELL: 1 / 7.3 },     // 再履修の焔：BOOK3+ATTEND3+RETEST3 で1/3
+      normal: { BOOK3: 1 / 38.9, ATTEND3: 1 / 38.9, RETEST3: 1 / 77.7, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281, BELL: 1 / 40 }, // 通常・CZ・ボーナス・回想など
+      st: { BOOK3: 0.4 / 9.9, ATTEND3: 0.4 / 9.9, RETEST3: 0.2 / 9.9, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281, BELL: 1 / 40 },   // ST中：BOOK3+ATTEND3+RETEST3 で約1/9.9
+      flame: { BOOK3: 0.4 / 3, ATTEND3: 0.4 / 3, RETEST3: 0.2 / 3, COMPOSITE: 1 / 182, ALLSTAR: 1 / 7281, BELL: 1 / 40 },     // 再履修の焔：BOOK3+ATTEND3+RETEST3 で1/3
     },
 
     // ベル（BELL）：押し順ナビ。当選時に停止順を抽選し、正しければ払い出し、違えば0枚（こぼし）
@@ -115,8 +115,8 @@ Killslot.config = {
       normal: { chanceWin: 0.25, baseRate: 0.031 }, // 単位ST：チャンス目での当選率と、毎Gの基礎当選率（継続 約76%）
       continueRate: { honor: 0.83, special: 0.89, ura: 0.96 }, // 上位STの継続率（25G内に1回以上当選）
       payoutGames: 4,     // 払い出し決定パートの長さ
-      payoutValues: [[50, 30], [100, 25], [150, 20], [200, 12], [250, 8], [300, 5]], // 払い出し枚数（枚, 重み）
-      promote: { rate: 0.5, values: [[1000, 70], [2000, 25], [3000, 5]] }, // 300枚のとき昇格
+      payoutValues: [[200, 60], [220, 20], [240, 12], [260, 5], [280, 3]], // 払い出し枚数（枚, 重み）。4Gで割るので毎G50枚以上・最低合計200枚
+      promote: { rate: 0.5, values: [[1000, 70], [2000, 25], [3000, 5]] }, // 最大枚数のとき昇格
       afterUra: 'honor',  // 裏・特待生ST終了後に入るST
     },
 
@@ -137,9 +137,9 @@ Killslot.config = {
   // 校正用（#35 ではこの2係数だけを調整する。添字は 設定1〜6）
   calibration: {
     // 周期抽選にだけ掛ける（CZ突入・CZ成功率には掛けない。天井の100%も変えない）。通常時のボーナス初当りを公開値に合わせた値
-    bonusRateScale: [0.145, 0.29, 0.355, 0.713, 0.888, 0.95],
+    bonusRateScale: [0.133, 0.29, 0.35, 0.744, 0.867, 0.943],
     // すべての払い出し枚数に掛ける（端数は繰り越し）。補給メダルを除いた機械割を公開値に合わせた値
-    payoutScale: [0.778, 0.776, 0.797, 0.8, 0.782, 0.793],
+    payoutScale: [0.97, 0.92, 0.93, 0.765, 0.47, 0.34],
   },
 
   // 待ち時間（ミリ秒）
