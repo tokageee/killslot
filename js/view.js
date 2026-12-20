@@ -268,19 +268,56 @@ Killslot.createView = function createView() {
     renderBalance(hud);
   }
 
-  // 収支（投資は 20スロ換算の円）。invested / paidTotal が無い旧 getHud では出さない
+  // 収支。investYen / mochi がある getHud では「投資 ○円／持ち玉 ○枚／差枚 ○枚」。
+  // 無い旧 getHud では invested / paidTotal（投資は 20スロ換算の円）で従来表示。どちらも無ければ出さない
   const YEN_PER_MEDAL = 20;
+  const INVEST_ADD_MS = 1800;
+  let lastInvestYen = null; // 追加投資の検知用
+  let investAddTimer = null;
   function renderBalance(hud) {
-    const show = Number.isFinite(hud.invested) && Number.isFinite(hud.paidTotal);
+    const yenMode = Number.isFinite(hud.investYen) && Number.isFinite(hud.mochi);
+    const show = yenMode || (Number.isFinite(hud.invested) && Number.isFinite(hud.paidTotal));
     $('hud-balance').hidden = !show;
     document.body.classList.toggle('has-balance', show && shownMode === 'play');
-    if (!show) return;
-    const diff = Number.isFinite(hud.diff) ? hud.diff : hud.paidTotal - hud.invested;
-    $('hud-invest').textContent = `${(hud.invested * YEN_PER_MEDAL).toLocaleString('ja-JP')}円`;
-    $('hud-paid').textContent = `${formatMedals(hud.paidTotal)}枚`;
+    if (!show) {
+      lastInvestYen = null;
+      return;
+    }
+    let diff;
+    if (yenMode) {
+      diff = Number.isFinite(hud.diff) ? hud.diff : hud.mochi - hud.investYen / YEN_PER_MEDAL;
+      $('hud-invest').textContent = `${Math.round(hud.investYen).toLocaleString('ja-JP')}円`;
+      $('hud-paid').textContent = `${formatMedals(hud.mochi)}枚`;
+      showInvestAdd(hud.investYen);
+    } else {
+      diff = Number.isFinite(hud.diff) ? hud.diff : hud.paidTotal - hud.invested;
+      $('hud-invest').textContent = `${(hud.invested * YEN_PER_MEDAL).toLocaleString('ja-JP')}円`;
+      $('hud-paid').textContent = `${formatMedals(hud.paidTotal)}枚`;
+      lastInvestYen = null;
+    }
+    $('hud-invest-note').hidden = yenMode;
+    $('hud-paid-label').textContent = yenMode ? '持ち玉' : '出枚数';
     const el = $('hud-diff');
     el.textContent = `${formatMedals(diff, true)}枚`;
     el.className = diff > 0 ? 'is-plus' : (diff < 0 ? 'is-minus' : '');
+  }
+
+  // investYen が増えたら「追加投資 +○円」を短く出す（初回・減ったとき＝リセットは出さない）
+  function showInvestAdd(yen) {
+    const added = lastInvestYen === null ? 0 : yen - lastInvestYen;
+    lastInvestYen = yen;
+    if (added <= 0) return;
+    const el = $('hud-invest-add');
+    el.textContent = `追加投資 +${Math.round(added).toLocaleString('ja-JP')}円`;
+    el.hidden = false;
+    el.classList.remove('is-show');
+    void el.offsetWidth; // 連続で増えてもアニメーションをやり直す
+    el.classList.add('is-show');
+    clearTimeout(investAddTimer);
+    investAddTimer = setTimeout(() => {
+      el.hidden = true;
+      el.classList.remove('is-show');
+    }, INVEST_ADD_MS);
   }
 
   // メダルの増減をメダル欄に添える（小役・MISS はこれと短い音だけ）
@@ -870,6 +907,15 @@ Killslot.createView = function createView() {
     add('HUD 一発勝負', Object.assign({}, sample, { mode: 'oneshot' }));
     add('HUD 旧形式', { mode: 'play', medals: 100, state: 'normal', cycle: 2, cycleGame: 7, event: null });
     add('HUD 収支 プラス', Object.assign({}, sample, { invested: 800, paidTotal: 2345, diff: 1545 }));
+    const yen = Object.assign({}, sample, { investYen: 30000, mochi: 1234, diff: -266 });
+    add('HUD 投資・持ち玉 マイナス', yen);
+    add('HUD 投資・持ち玉 プラス', Object.assign({}, yen, { investYen: 10000, mochi: 2345, diff: 1845 }));
+    addFx('HUD 追加投資 +10,000円', () => {
+      games += 1;
+      target.showHud(Object.assign({}, yen, { games }));
+      games += 1;
+      target.showHud(Object.assign({}, yen, { games, investYen: 40000, mochi: 1734, diff: -266 }));
+    });
     add('ST終了 リザルト（+）', Object.assign({}, sample, { state: 'normal', invested: 800, paidTotal: 2345, diff: 1545, stResult: 1320, event: 'stEnd' }));
     add('ST終了 リザルト（−）', Object.assign({}, sample, { state: 'normal', stResult: -42, event: 'stEnd' }));
     Object.keys(eventState).forEach((name) => {
