@@ -112,8 +112,19 @@ Killslot.config = {
     st: {
       games: 25,
       kakuseiGames: 3,    // 単位STの残りがこの G 以下で「覚醒」表示
-      normal: { chanceWin: 0.25, baseRate: 0.031 }, // 単位ST：チャンス目での当選率と、毎Gの基礎当選率（継続 約76%）
-      continueRate: { honor: 0.83, special: 0.89, ura: 0.96 }, // 上位STの継続率（25G内に1回以上当選）
+      // 継続率の目標（25G内に1回以上当選）。実際の抽選は下の chanceWin / baseRate / 覚醒 / ホールド / アイコンの組み合わせで、
+      // この値になるよう校正済み（baseRate は共闘パート＝残り4G以上の毎G。非チャンス目のゲームだけに掛かる）
+      continueRate: { normal: 0.76, honor: 0.83, special: 0.89, ura: 0.96 },
+      baseRate: { normal: 0.01189, honor: 0.01818, special: 0.02378, ura: 0.04422 },
+      chanceWin: { normal: 0.06, honor: 0.08, special: 0.1, ura: 0.15 }, // チャンス目（BOOK3/ATTEND3/RETEST3/COMPOSITE）での即当選率。外れるとホールド前兆へ
+      // 覚醒（残り kakuseiGames G 以下）：ボーナス抽選率を上げる（共闘側の baseRate はその分だけ低く校正してある）
+      kakusei: { baseMult: 4, chanceMult: 1.5 },
+      hold: { games: 3 },  // ホールド前兆：ST中にチャンス目（当選せず）で入る。残りGは減らない。前兆中にチャンス目でボーナス確定
+      // 対応アイコン（本=BOOK3・出=ATTEND3・再=RETEST3）：点灯中は対応チャンス目の chanceWin が winMult 倍
+      // ST突入時に抽選。単位STは各 rate、優等生は各 rate（全部消灯なら1個点灯）、特待生・裏は全点灯
+      icons: { winMult: 2.5, rate: { normal: 0.2, honor: 0.4 } },
+      flashRate: 0.7,      // ボーナス確定ゲームで先バレ（flash）を立てる率
+      shakeRate: 0.5,      // チャンス目以外のボーナス確定ゲームで揺れ（shake）を立てる率
       payoutGames: 4,     // 払い出し決定パートの長さ
       payoutValues: [[200, 60], [220, 20], [240, 12], [260, 5], [280, 3]], // 払い出し枚数（枚, 重み）。4Gで割るので毎G50枚以上・最低合計200枚
       promote: { rate: 0.5, values: [[1000, 70], [2000, 25], [3000, 5]] }, // 最大枚数のとき昇格
@@ -139,7 +150,7 @@ Killslot.config = {
     // 周期抽選にだけ掛ける（CZ突入・CZ成功率には掛けない。天井の100%も変えない）。通常時のボーナス初当りを公開値に合わせた値
     bonusRateScale: [0.133, 0.29, 0.35, 0.744, 0.867, 0.943],
     // すべての払い出し枚数に掛ける（端数は繰り越し）。補給メダルを除いた機械割を公開値に合わせた値
-    payoutScale: [0.97, 0.92, 0.93, 0.765, 0.47, 0.34],
+    payoutScale: [1.255, 1.209, 1.257, 1.124, 0.88, 0.72],
   },
 
   // 待ち時間（ミリ秒）
