@@ -69,6 +69,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   let gamesSinceSt, shortened;
   let czLeft, czType, czQ;
   let bonusLeft, bonusPoint, bonusStCertain, episodePaid, episodeUnit;
+  let episodeMax, episodeFixed, episodeAfter, episodeTier; // エピソードの上限枚数・係数なし・消化後の行き先（'memory' | 'st' | null）・'st' のときのST種別
   let stLeft, stTier, payoutAmount, payoutPaid;
   let holdLeft, icons; // ST演出：ホールド前兆の残りG、対応アイコン（本・出・再）の点灯
   let memoryLeft, memoryPoint, memoryStage, flameLeft;
@@ -208,15 +209,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     const o = opts || {};
     resetNormalCounters();
     nextHint = null;
-    if (totalPaid >= pc.graduation.paidThreshold) { // 累計払い出し到達後の次回ボーナスは卒業
-      phase = 'graduation';
-      bonusLeft = pc.graduation.games;
-      episodePaid = 0;
-      episodeUnit = pc.graduation.payout / pc.graduation.games;
-      totalPaid = 0;
-      event = 'graduationStart';
-      return;
-    }
+    totalPaid = 0; // 累計払い出しは初当りごとに数え直す（卒業エピソードの累計条件は廃止）
     const kind = o.kind || (chance(pc.hit.bonus, 'hitSplit') ? 'bonus' : 'episode');
     if (kind === 'bonus') {
       phase = 'bonus';
@@ -225,11 +218,20 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       bonusStCertain = !!o.stCertain;
     } else {
       phase = 'episode';
-      bonusLeft = pc.episode.games;
-      episodePaid = 0;
-      episodeUnit = pc.episode.payout / pc.episode.games;
+      startEpisode(pc.episode.payout, pc.episode.games, false, null);
     }
     event = o.event || 'bonusStart';
+  }
+
+  // エピソードボーナス開始。payout 枚を games G で払い出す（fixed なら payoutScale を掛けない）。消化後は after へ
+  function startEpisode(payout, games, fixed, after, tier) {
+    bonusLeft = games;
+    episodePaid = 0;
+    episodeUnit = payout / games;
+    episodeMax = payout;
+    episodeFixed = fixed;
+    episodeAfter = after;
+    episodeTier = tier || null;
   }
 
   function cycleSuccessRate() {
@@ -311,10 +313,12 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
   }
 
   function settleEpisode(result, graduation) {
-    pay(episodeUnit);
+    pay(episodeUnit, episodeFixed);
     episodePaid += episodeUnit;
     bonusLeft--;
     if (bonusLeft > 0) return;
+    if (episodeAfter === 'memory') { episodeAfter = null; startMemory(); return; } // ST中のエピソード → 校舎回想
+    if (episodeAfter === 'st') { episodeAfter = null; enterSt(episodeTier); return; } // フリーズ後のエピソード → 上位ST
     if (graduation) {
       const tier = chance(clamp01(pc.settings.uraRate[si()]), 'ura')
         ? 'ura' : weighted(pc.graduation.tiers, 'graduationTier');
@@ -368,6 +372,13 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       stTier = stTier === 'special' ? 'ura' : pickSpecialTier(1, 'allstarTier');
       drawIcons(stTier); // 格上げ後のSTに合わせてアイコンを引き直す
     }
+    if (win && chance(pc.st.episodeRate, 'stEpisode')) { // ST中のエピソードボーナス：消化後は校舎回想70Gへ
+      phase = 'episode';
+      startEpisode(pc.episode.payout, pc.episode.games, false, 'memory');
+      holdLeft = 0;
+      event = 'bonusStart';
+      return;
+    }
     if (win) {
       phase = 'payout';
       bonusLeft = pc.st.payoutGames;
@@ -420,7 +431,10 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
     const allstar = result === 'ALLSTAR';
     const freeze = allstar || (result === 'COMPOSITE' ? chance(cr.composite.freezeRate, 'freeze') : (isRole(result) && chance(pc.flame.freezeRate, 'freeze')));
     if (freeze) {
-      enterSt(pickSpecialTier(allstar ? mult * cr.allstar.flameUraMult : mult), 'freeze'); // フリーズ＝成功（オールスター目は確定・裏抽選アップ）
+      // フリーズ＝成功（オールスター目は確定・裏抽選アップ）。エピソードボーナスを挟んで特待生／裏・特待生STへ
+      phase = 'episode';
+      startEpisode(pc.flame.freezeEpisode.payout, pc.flame.freezeEpisode.games, true, 'st', pickSpecialTier(allstar ? mult * cr.allstar.flameUraMult : mult));
+      event = 'freeze';
     } else if (flameLeft <= 0) {
       // 4段階は焔濃厚。それ以外の失敗は優等生ST
       if (memoryStage >= pc.memory.maxStage) enterSt(pickSpecialTier(mult));
@@ -566,6 +580,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
       czLeft = 0; czType = null; czQ = 0;
       bonusLeft = 0; bonusPoint = 0; bonusStCertain = false;
       episodePaid = 0; episodeUnit = 0;
+      episodeMax = pc.episode.payout; episodeFixed = false; episodeAfter = null; episodeTier = null;
       stLeft = 0; stTier = null; payoutAmount = 0; payoutPaid = 0;
       holdLeft = 0; icons = { book: false, attend: false, retest: false };
       memoryLeft = 0; memoryPoint = 0; memoryStage = 0; flameLeft = 0;
@@ -606,7 +621,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
         bonusLeft: inBonusLike ? bonusLeft : 0,
         bonusPoint: phase === 'bonus' ? bonusPoint : 0,
         episodePaid: phase === 'payout' ? payoutPaid : ((phase === 'episode' || phase === 'graduation') ? episodePaid : 0),
-        episodePaidMax: pc.episode.payout,
+        episodePaidMax: (phase === 'episode' || phase === 'graduation') ? episodeMax : pc.episode.payout,
         stLeft: inSt || phase === 'payout' ? stLeft : 0,
         stPhase: inSt ? (stLeft <= pc.st.kakuseiGames ? 'kakusei' : 'kyoto') : null,
         stTier: inSt || phase === 'payout' ? stTier : null,
@@ -713,6 +728,7 @@ Killslot.createGame = function createGame(view, config = Killslot.config) {
           bonusLeft = c.games;
           episodePaid = 0;
           episodeUnit = c.payout / c.games;
+          episodeMax = c.payout; episodeFixed = false; episodeAfter = o.after === 'memory' ? 'memory' : null; episodeTier = null;
           break;
         }
         case 'st':

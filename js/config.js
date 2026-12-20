@@ -53,7 +53,7 @@ Killslot.config = {
     // 設定差（添字は 設定1〜6）
     settings: {
       cycleCorr: [-5, -2, 0, 4, 7, 10],                 // 周期抽選・CZ突入への加算（%pt）
-      bonusStRate: [0.14, 0.13, 0.14, 0.13, 0.155, 0.15], // 追試ボーナス終了時のST期待度
+      bonusStRate: [0.16, 0.15, 0.16, 0.15, 0.175, 0.18], // 追試ボーナス終了時のST期待度
       uraRate: [0.062, 0.062, 0.066, 0.109, 0.25, 0.332], // 特待生系の振り分けで「裏・特待生」になる確率
     },
     settingKey: 'killslot:setting:v1', // sessionStorage のキー（同じタブのリロード中は設定を維持）
@@ -103,7 +103,7 @@ Killslot.config = {
 
     // 卒業エピソードボーナス：累計払い出しが threshold 到達後の次回ボーナス
     graduation: {
-      paidThreshold: 30000,
+      paidThreshold: 30000, // 累計条件による卒業は廃止（未使用）。卒業エピソードは debugSetState('bonusGraduation') からのみ
       payout: 150,
       games: 10,
       tiers: [['honor', 60], ['special', 40]], // 終了後は優等生ST以上（裏は裏振り分けで別途抽選）
@@ -126,6 +126,7 @@ Killslot.config = {
       // 対応アイコン（本=BOOK3・出=ATTEND3・再=RETEST3）：点灯中は対応チャンス目の chanceWin が winMult 倍
       // ST突入時に抽選。単位STは各 rate、優等生は各 rate（全部消灯なら1個点灯）、特待生・裏は全点灯
       icons: { winMult: 2.5, rate: { normal: 0.2, honor: 0.4 } },
+      episodeRate: 0.1,    // ST中の当選のうち、払い出し決定パートではなくエピソードボーナス（消化後は校舎回想70G）になる率
       flashRate: 0.7,      // ボーナス確定ゲームで先バレ（flash）を立てる率
       shakeRate: 0.5,      // チャンス目以外のボーナス確定ゲームで揺れ（shake）を立てる率
       payoutGames: 4,     // 払い出し決定パートの長さ
@@ -145,15 +146,15 @@ Killslot.config = {
     },
 
     // 再履修の焔：基礎3G+上乗せ。チャンス目成立時の freezeRate でフリーズ（= 成功）
-    flame: { baseGames: 3, freezeRate: 0.25 },
+    flame: { baseGames: 3, freezeRate: 0.25, freezeEpisode: { games: 25, payout: 225 } }, // フリーズ後のエピソード：25G・総払い出し225枚（投入3枚/Gを引いて純増6.0枚/G）。payoutScale は掛けない
   },
 
   // 校正用（#35 ではこの2係数だけを調整する。添字は 設定1〜6）
   calibration: {
     // 周期抽選にだけ掛ける（CZ突入・CZ成功率には掛けない。天井の100%も変えない）。通常時のボーナス初当りを公開値に合わせた値
-    bonusRateScale: [0.133, 0.29, 0.35, 0.744, 0.867, 0.943],
+    bonusRateScale: [0.133, 0.282, 0.342, 0.744, 0.867, 0.943],
     // すべての払い出し枚数に掛ける（端数は繰り越し）。補給メダルを除いた機械割を公開値に合わせた値
-    payoutScale: [1.14, 1.09, 1.16, 1.0, 0.79, 0.65],
+    payoutScale: [0.95, 0.91, 0.98, 0.88, 0.72, 0.68],
   },
 
   // 待ち時間（ミリ秒）
